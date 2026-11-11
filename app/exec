@@ -1,0 +1,6 @@
+#!/bin/bash
+# DieDaily 程序入口。Craft Anything 以 `exec --screenshot <file.png>` 调用；
+# 也支持 `exec --self-test <file.json>`。内部用 headless Chromium 渲染 dist 页面。
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec python3 "$DIR/tools/entry.py" "$@"
