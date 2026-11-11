@@ -56,6 +56,8 @@ export class Effects {
   /** CLEAR! 大字（通关定格期保持，reset/hideClear 清） */
   private clearText: Text | null = null;
   private clearT = -1;
+  /** 三目标章（CLEAR/ZERO/PAR）画进画面：分享图要带上（DOM 卡上的章截图截不到，2026-11-12 用户反馈） */
+  private medalNodes: (Graphics | Text)[] = [];
   /** vignette 目标透明度由 game 控制 */
   vigAlpha = 0;
   private vigTarget = 0;
@@ -185,11 +187,58 @@ export class Effects {
     }
     this.clearT = -1;
     this.confetti = [];
+    for (const n of this.medalNodes) n.destroy();
+    this.medalNodes = [];
   }
 
   /** 通关照抓帧时隐藏 CLEAR 字（结算卡标题已有 LEVEL CLEAR，照片里重复——2026-11-08 用户反馈；录屏/实时画面不受影响） */
   setClearTextVisible(v: boolean) {
     if (this.clearText) this.clearText.visible = v;
+  }
+
+  /** 三目标章画进通关画面（CLEAR 恒亮 / ZERO 0 死 / PAR 够快，未达成灰）。
+   *  挂 fxLayer 屏幕层：canvas 截图/录屏/GIF 全包含——分享图必须带上章（DOM 卡截不到，2026-11-12 用户反馈）。
+   *  抓帧时不像 CLEAR! 字那样隐藏：章本身就是分享物的一部分 */
+  clearMedals(zero: boolean, par: boolean, W: number, H: number) {
+    const specs = [
+      { label: 'CLEAR', on: true },
+      { label: 'ZERO', on: zero },
+      { label: 'PAR', on: par },
+    ];
+    const h = 40;
+    const pad = 18;
+    const gap = 14;
+    // 先量后画：总宽 = 各章文字宽 + 左右 padding，章间距 gap
+    let total = -gap;
+    const texts = specs.map((s) => {
+      const t = new Text({
+        text: s.label,
+        style: {
+          fontFamily: 'ui-monospace, Menlo, monospace',
+          fontSize: 20,
+          fontWeight: '800',
+          letterSpacing: 3,
+          fill: s.on ? 0xffffff : 0x9a9a9a,
+        },
+      });
+      total += t.width + pad * 2 + gap;
+      return t;
+    });
+    let x = W / 2 - total / 2;
+    const y = H * 0.88; // 底部黑地是构图稳定空旷区（车旗群组占中上，表面线 ≤H*0.62）——上部会压骑手/教学文字（首版实测）
+    specs.forEach((s, i) => {
+      const t = texts[i]!;
+      const w = t.width + pad * 2;
+      const g = new Graphics();
+      // 黑底白描边白字：黑地上读作白描边胶囊轮廓，白地上读作黑胶囊——两种背景都成立
+      g.roundRect(x, y, w, h, h / 2).fill({ color: 0x111111 });
+      g.roundRect(x, y, w, h, h / 2).stroke({ width: 2, color: s.on ? 0xffffff : 0x777777 });
+      t.anchor.set(0.5, 0.5);
+      t.position.set(x + w / 2, y + h / 2);
+      this.fxLayer.addChild(g, t);
+      this.medalNodes.push(g, t);
+      x += w + gap;
+    });
   }
 
   /** 每帧调用（渲染节拍） */

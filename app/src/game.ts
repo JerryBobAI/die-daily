@@ -13,7 +13,7 @@ import { UI } from './ui';
 import { Input } from './input';
 import { GameAudio } from './audio';
 import { mountSettings } from './settings';
-import { recordClear, getLevelRecord, recordAttempt, recordDeath, type LevelRecord } from './progress';
+import { recordClear, recordAttempt, recordDeath, type LevelRecord } from './progress';
 import { mountOrientationGuard } from './orientation';
 import { Recorder } from './recorder';
 import { GifBuffer } from './gifbuffer';
@@ -53,7 +53,6 @@ export class Game {
   private clearCard: HTMLDivElement | null = null;
   private clearCardImg: HTMLImageElement | null = null;
   private clearNext: HTMLDivElement | null = null;
-  private clearMedals: HTMLDivElement[] = [];
   /** 手动模式（?scene/--self-test 自测）：不写进度、不出成绩，防脚本跑数污染真人成绩单 */
   manual = false;
   // 触屏端提示文案去掉键盘键位（无键盘，讲了也白讲）：重开/继续入口由卡片按钮承担（2026-11-11 真机反馈）
@@ -378,6 +377,14 @@ export class Game {
           const fx = this.W / 2 + (f.x - this.cam.x) * this.ppm;
           const fy = this.H / 2 - (f.y + 0.6 - this.cam.y) * this.ppm;
           this.fx.clearBurst(fx, fy, f.x, f.y + 0.6, this.W, this.H);
+          // 三目标章画进画面（CLEAR 恒亮/ZERO/PAR）——分享图必须带章（DOM 卡截不到，2026-11-12 用户反馈）
+          const par = LEVELS[this.levelIndex].parTime;
+          this.fx.clearMedals(
+            this.deaths === 0,
+            par !== undefined && this.levelTime <= par,
+            this.W,
+            this.H,
+          );
         }
         this.updateCamera(dt);
         break;
@@ -543,17 +550,7 @@ export class Game {
     title.textContent = 'LEVEL CLEAR';
     title.style.cssText =
       "font:800 30px/1 ui-monospace, Menlo, monospace;color:#111;letter-spacing:6px;";
-    // 三目标章（LEVEL_SPEC P0-2）：CLEAR/ZERO/PAR 达成亮（黑底白字）未达成灰；纯文本无 emoji（iOS 彩色 emoji 破坏黑白 UI，2026-11-11 教训）
-    const medalRow = document.createElement('div');
-    medalRow.style.cssText = 'display:flex;gap:10px;';
-    this.clearMedals = ['CLEAR', 'ZERO', 'PAR'].map((label) => {
-      const m = document.createElement('div');
-      m.style.cssText =
-        "font:800 13px/1 ui-monospace, Menlo, monospace;letter-spacing:2px;padding:8px 14px;border:2px solid #111;border-radius:999px;";
-      m.textContent = label;
-      medalRow.appendChild(m);
-      return m;
-    });
+    // 三目标章已搬进画面（fx.clearMedals 挂 fxLayer）：canvas 截图/录屏全包含，DOM 行截不到（2026-11-12 用户反馈）
     const img = document.createElement('img');
     img.style.cssText =
       'flex:1 1 0;min-height:0;width:min(94vw,1280px);object-fit:contain;border:4px solid #111;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.25);cursor:pointer;background:#fff;display:block;';
@@ -590,7 +587,6 @@ export class Game {
     bottom.appendChild(hint);
     bottom.appendChild(btnRow);
     el.appendChild(title);
-    el.appendChild(medalRow);
     el.appendChild(img);
     el.appendChild(bottom);
     document.body.appendChild(el);
@@ -604,15 +600,6 @@ export class Game {
     this.ensureClearCard();
     if (this.clearShot) this.clearCardImg!.src = this.clearShot;
     Game.setBtnText(this.clearNext!, this.allClear ? 'RESTART ALL' : 'NEXT LEVEL');
-    // 三目标章亮/灰（LEVEL_SPEC P0-2）：与档内记录一致——能开结算卡必已过关，CLEAR 恒亮
-    const rec = getLevelRecord(this.levelIndex);
-    const lit = [true, !!rec?.zeroDone, !!rec?.parDone];
-    this.clearMedals.forEach((m, i) => {
-      const on = lit[i]!;
-      m.style.background = on ? '#111' : 'rgba(255,255,255,.95)';
-      m.style.color = on ? '#fff' : '#999';
-      m.style.borderColor = on ? '#111' : '#bbb';
-    });
     this.clearCard!.style.opacity = '1';
     this.clearCard!.style.pointerEvents = 'auto';
     this.ui.root.visible = false; // 顶栏与卡片标题重叠（2026-11-11 真机截图）；截图自带顶栏信息
