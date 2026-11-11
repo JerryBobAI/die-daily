@@ -431,7 +431,13 @@ export class Game {
     this.audio.crash();
     // 死因章斜盖死亡画面（红章=死亡语义，与爆闪/vignette 同色系）；seesaw 关副章点破「慢蹭=沉板」因果。
     // 进画面 → 分享照/录屏自带死因；DOM 死因行退役（手机上省一行给嵌图，2026-11-12 用户裁决）
-    const tip = LEVELS[this.levelIndex].seesaws?.length ? 'FULL THROTTLE' : null;
+    const L = LEVELS[this.levelIndex];
+    // 假桥关按死点区分提示：桥区死（x<32）=过桥不够快；远坑死=悬崖前没松油
+    const tip = L.seesaws?.length
+      ? 'FULL THROTTLE'
+      : L.fallBridge?.length
+        ? d.point.x < 32 ? 'FULL THROTTLE' : 'LET GO BEFORE THE PIT'
+        : null;
     this.fx.deathStamp(Game.DEATH_COPY[d.reason] ?? 'WRECKED', tip, this.W, this.H);
     this.state = 'dying';
     this.timer = 0;

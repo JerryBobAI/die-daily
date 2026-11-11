@@ -227,9 +227,11 @@ export class Effects {
    *  CLEAR 恒亮绿章（通关色），ZERO/PAR 达成黑章、未达成灰章。
    *  全部放底部黑地——构图恒车旗居中、黑地在画面下沿，章永不压人车主体（白底贴黑地=贴纸效果） */
   clearMedals(zero: boolean, par: boolean, W: number, H: number) {
-    this.stamp('CLEAR', W * 0.36, H * 0.86, -0.1, 40, C.COLOR_FLAG);
-    this.stamp('ZERO', W * 0.52, H * 0.9, 0.07, 27, zero ? 0x111111 : 0x9e9e9e);
-    this.stamp('PAR', W * 0.66, H * 0.85, -0.06, 27, par ? 0x111111 : 0x9e9e9e);
+    // 顶部天空带（HUD 与操作提示之间）：死亡章同款稳定空区——
+    // 底部地面位在坑底通关关（L16 车停画面下部）会压到车手，2026-11-12 截图实锤后迁移
+    this.stamp('CLEAR', W * 0.42, H * 0.13, -0.09, 40, C.COLOR_FLAG);
+    this.stamp('ZERO', W * 0.58, H * 0.17, 0.06, 26, zero ? 0x111111 : 0x9e9e9e);
+    this.stamp('PAR', W * 0.72, H * 0.12, -0.05, 26, par ? 0x111111 : 0x9e9e9e);
   }
 
   /** 每帧调用（渲染节拍） */
