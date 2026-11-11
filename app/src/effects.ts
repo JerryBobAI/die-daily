@@ -181,9 +181,10 @@ export class Effects {
     this.stampNodes = [];
   }
 
-  /** 印章基元：透明底+粗外框+细内框（邮戳双线感）+粗字，整体斜盖。
-   *  挂 fxLayer 屏幕层 → canvas 截图/录屏/GIF 全包含（DOM 卡截不到，2026-11-12 用户反馈）；
-   *  不做实底——描边式盖在照片上不遮主体内容 */
+  /** 印章基元：白底+粗外框+细内框（邮戳双线感）+粗字，整体斜盖。
+   *  挂 fxLayer 屏幕层 → canvas 截图/录屏/GIF 全包含（DOM 卡截不到，2026-11-12 用户反馈）。
+   *  白底必带：透明底时黑字叠黑旗杆/黑车身会融色「消失」（竖屏 ZERO 章叠旗杆实测）——
+   *  白底=贴纸印章盖在照片上，章内旗杆等背景被盖住属预期（用户语义「章要在旗上」） */
   private stamp(text: string, cx: number, cy: number, rot: number, size: number, color: number) {
     const t = new Text({
       text,
@@ -198,6 +199,7 @@ export class Effects {
     const w = t.width + size * 1.1;
     const h = size * 1.85;
     const g = new Graphics();
+    g.roundRect(-w / 2, -h / 2, w, h, size * 0.28).fill({ color: 0xffffff });
     g.roundRect(-w / 2, -h / 2, w, h, size * 0.28).stroke({ width: Math.max(3, size * 0.13), color });
     g.roundRect(-w / 2 + size * 0.16, -h / 2 + size * 0.16, w - size * 0.32, h - size * 0.32, size * 0.16).stroke({
       width: 1.5,
