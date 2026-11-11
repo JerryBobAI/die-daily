@@ -11,6 +11,9 @@ export interface LevelRecord {
   bestTime: number; // 秒
   zeroDone: boolean;
   parDone: boolean;
+  /** P1-5 埋点：尝试次数（loadLevel 每次 +1，含死亡重开）与死因分布——退出原因分析用 */
+  attempts?: number;
+  deathsByReason?: Record<string, number>;
 }
 
 const KEY = 'diedaily-progress-v1';
@@ -63,4 +66,30 @@ export function recordClear(
 /** 读单关记录；无记录返回 undefined。 */
 export function getLevelRecord(levelIndex: number): LevelRecord | undefined {
   return load().levels[String(levelIndex)];
+}
+
+/** 埋点：开始一次尝试（loadLevel 调用，含死亡重开）。
+ *  只增改埋点字段——best 未设定时不得写 Infinity（JSON.stringify 会变 null 污染存档）。 */
+export function recordAttempt(levelIndex: number, manual = false): void {
+  if (manual) return;
+  const data = load();
+  const cur = data.levels[String(levelIndex)];
+  data.levels[String(levelIndex)] = { ...cur, attempts: (cur?.attempts ?? 0) + 1 };
+  save(data);
+}
+
+/** 埋点：死亡按原因累加（doDeath 调用）。 */
+export function recordDeath(levelIndex: number, reason: string, manual = false): void {
+  if (manual) return;
+  const data = load();
+  const cur = data.levels[String(levelIndex)];
+  const dbr = { ...cur?.deathsByReason };
+  dbr[reason] = (dbr[reason] ?? 0) + 1;
+  data.levels[String(levelIndex)] = { ...cur, deathsByReason: dbr };
+  save(data);
+}
+
+/** 导出全量进度（设置面板 EXPORT DATA 用，字段口径日后上发布平台直接复用）。 */
+export function exportProgress(): string {
+  return JSON.stringify({ exportedAt: new Date().toISOString(), levels: load().levels }, null, 2);
 }

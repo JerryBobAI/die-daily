@@ -2,7 +2,8 @@
  * 设置面板：右上角齿轮按钮 → 弹出音频开关（背景音/车声/音效）+ 保存目录 + 关卡下拉。
  * DOM overlay（z-index 高于死亡/通关卡），偏好 localStorage 持久化；音频未解锁时改偏好、unlock 后生效。
  */
-import { artifactDirState, prepareArtifactTarget } from './savefile';
+import { artifactDirState, prepareArtifactTarget, saveArtifact } from './savefile';
+import { exportProgress } from './progress';
 
 const STORE_KEY = 'diedaily-audio-prefs';
 
@@ -124,6 +125,35 @@ export function mountSettings(
       void prepareArtifactTarget().then(paint); // 手势内补权限/选目录
     });
     paint();
+    row.appendChild(name);
+    row.appendChild(btn);
+    panel.appendChild(row);
+  }
+
+  // P1-5 埋点导出：进度/尝试/死因 JSON 落盘——日后上发布平台换上报时字段口径不变
+  {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
+    const name = document.createElement('span');
+    name.textContent = 'PROGRESS';
+    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
+    const btn = document.createElement('div');
+    btn.style.cssText =
+      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;user-select:none;min-width:44px;text-align:center;`;
+    btn.textContent = 'EXPORT';
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      void prepareArtifactTarget().then(() => {
+        const d = new Date();
+        const p = (n: number) => String(n).padStart(2, '0');
+        void saveArtifact(
+          `diedaily-progress-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`,
+          exportProgress(),
+        );
+        btn.textContent = '✓ SAVED';
+        setTimeout(() => { btn.textContent = 'EXPORT'; }, 1100);
+      });
+    });
     row.appendChild(name);
     row.appendChild(btn);
     panel.appendChild(row);
