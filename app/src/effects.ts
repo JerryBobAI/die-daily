@@ -53,9 +53,6 @@ export class Effects {
   private sparks: Particle[] = [];
   private flips: FlipLabel[] = [];
   private confetti: Confetti[] = [];
-  /** CLEAR! 大字（通关定格期保持，reset/hideClear 清） */
-  private clearText: Text | null = null;
-  private clearT = -1;
   /** 印章节点（死因章+三目标章）：透明底描边式斜盖在照片上，像邮戳/验讫章 */
   private stampNodes: Container[] = [];
   /** vignette 目标透明度由 game 控制 */
@@ -154,7 +151,8 @@ export class Effects {
     this.vigTarget = 0;
   }
 
-  /** 通关庆祝：绿色彩带从旗位置爆开 + CLEAR! 大字弹入保持（录屏结尾的定格画面，2026-11-08 用户反馈 SAVE VIDEO 要含通关定格） */
+  /** 通关庆祝：绿色彩带从旗位置爆开（CLEAR 语义由三目标章的 CLEAR 绿章独家承担——
+   *  CLEAR! 大字与章重复，2026-11-12 用户裁决退役；录屏结尾定格=彩带+章，SAVE VIDEO 要含通关定格） */
   clearBurst(sx: number, sy: number, worldX: number, worldY: number, W: number, H: number) {
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -169,23 +167,10 @@ export class Effects {
         t: 0,
       });
     }
-    this.clearText = new Text({
-      text: 'CLEAR!',
-      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 64, fontWeight: '900', fill: C.COLOR_FLAG, letterSpacing: 10 },
-    });
-    this.clearText.anchor.set(0.5, 0.5);
-    this.clearText.position.set(W / 2, H * 0.2); // 上部留白区——通关照构图车旗居中，0.32 会压在车手身上
-    this.fxLayer.addChild(this.clearText);
-    this.clearT = 0;
   }
 
   /** 弹结算卡时清庆祝残留（DOM 卡接管舞台；印章一并清） */
   hideClear() {
-    if (this.clearText) {
-      this.clearText.destroy();
-      this.clearText = null;
-    }
-    this.clearT = -1;
     this.confetti = [];
     this.clearStamps();
   }
@@ -194,11 +179,6 @@ export class Effects {
   clearStamps() {
     for (const n of this.stampNodes) n.destroy({ children: true });
     this.stampNodes = [];
-  }
-
-  /** 通关照抓帧时隐藏 CLEAR 字（结算卡标题已有 LEVEL CLEAR，照片里重复——2026-11-08 用户反馈；录屏/实时画面不受影响） */
-  setClearTextVisible(v: boolean) {
-    if (this.clearText) this.clearText.visible = v;
   }
 
   /** 印章基元：透明底+粗外框+细内框（邮戳双线感）+粗字，整体斜盖。
@@ -389,15 +369,6 @@ export class Effects {
       const sq = Math.abs(Math.cos(p.rot)) * 0.16 + 0.02; // 旋转时方块变窄=翻面感
       g.rect(p.x - sq / 2, p.y - 0.08, sq, 0.16);
       g.fill({ color: C.COLOR_FLAG, alpha: fade });
-    }
-
-    // CLEAR! 大字：弹入后保持轻浮动（通关定格期全程可见——录屏要录到）
-    if (this.clearText && this.clearT >= 0) {
-      this.clearT += dt;
-      const t = this.clearT;
-      const pop = t < 0.22 ? 0.5 + (t / 0.22) * 0.6 : 1.1 + Math.sin((t - 0.22) * 3.2) * 0.03;
-      this.clearText.scale.set(pop);
-      this.clearText.rotation = t < 0.22 ? (1 - t / 0.22) * 0.12 : Math.sin((t - 0.22) * 2.1) * 0.02;
     }
 
     // vignette 全屏铺放 + 淡入淡出

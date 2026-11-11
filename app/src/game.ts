@@ -523,13 +523,10 @@ export class Game {
     try {
       const zoom = this.frameClearShot();
       this.applyCamera(zoom);
-      this.fx.setClearTextVisible(false); // 照片不含 CLEAR 字（结算卡标题已写 LEVEL CLEAR，重复）
       this.app.renderer.render(this.app.stage);
       this.applyCamera();
-      this.fx.setClearTextVisible(true);
       return (this.app.canvas as HTMLCanvasElement).toDataURL('image/png');
     } catch {
-      this.fx.setClearTextVisible(true);
       return null;
     }
   }
