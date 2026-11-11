@@ -46,6 +46,7 @@ export class Game {
   private deathCard: HTMLDivElement | null = null;
   private deathCardImg: HTMLImageElement | null = null;
   private deathHint: HTMLDivElement | null = null;
+  private deathReason: HTMLDivElement | null = null;
   private settingsUi: { setVisible(v: boolean): void } | null = null; // 定格卡打开时藏右上角齿轮（防与卡片线框重叠）
   private downloadTipShown = false; // itch iframe 无 web-share 的下载兜底提示,会话内只弹一次
   private clearCard: HTMLDivElement | null = null;
@@ -60,6 +61,13 @@ export class Game {
   private static HINT_CLEAR = Game.IS_TOUCH
     ? 'TAP IMAGE TO SAVE'
     : 'SPACE/ESC TO CONTINUE · TAP IMAGE TO SAVE';
+  // 死因一行话（LEVEL_SPEC P0-1 失败认知闭环）：玩家得知道为什么死，否则把机制读成「关卡不公平」
+  private static DEATH_COPY: Record<string, string> = {
+    spike: 'SPIKED',
+    head: 'HEAD DRAG · RIDER SKIMMED THE GROUND',
+    flip: 'FLIPPED OUT',
+    fall: 'FELL INTO THE VOID',
+  };
   // feather 风线性 SVG 图标：emoji（⬇）在 iOS 渲染成彩色表情按钮，与黑白 UI 不搭（2026-11-11 真机反馈）
   private static ICON_RESTART =
     '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>';
@@ -430,6 +438,12 @@ export class Game {
       this.deathCardImg!.src = this.deathShot;
       this.deathCard!.style.opacity = '1';
       this.deathCard!.style.pointerEvents = 'auto';
+      // 死因 + 关卡提示：跷跷板关的失败多半是「慢蹭沉板」，一句话点破因果（LEVEL_SPEC P0-1）
+      const r = this.lastDeath?.reason ?? '';
+      const seesawAdvice = LEVELS[this.levelIndex].seesaws?.length
+        ? ' — FULL THROTTLE OVER THE PLANK · CREEPING SINKS IT'
+        : '';
+      this.deathReason!.textContent = (Game.DEATH_COPY[r] ?? 'WRECKED') + seesawAdvice;
       this.deathHint!.textContent = Game.HINT_FULL;
       this.ui.root.visible = false; // 顶栏浮在半透明卡上与内容打架（与通关卡同口径）
       this.settingsUi?.setVisible(false); // 齿轮与卡片线框重叠（2026-11-11 用户反馈）
@@ -586,6 +600,10 @@ export class Game {
     hint.textContent = Game.HINT_FULL;
     hint.style.cssText =
       "font:700 13px/1 ui-monospace, Menlo, monospace;color:#111;background:rgba(255,255,255,.95);padding:7px 12px;border:2px solid #111;border-radius:8px;letter-spacing:2px;";
+    // 死因行（黑底反白，与 hint 白底区分主次）：死亡卡多一行「为什么死」（LEVEL_SPEC P0-1）
+    const reason = document.createElement('div');
+    reason.style.cssText =
+      "font:800 14px/1.3 ui-monospace, Menlo, monospace;color:#fff;background:#b3261e;padding:8px 14px;border-radius:8px;letter-spacing:2px;text-align:center;max-width:min(94vw,720px);";
     // 按钮行：SAVE VIDEO（整段录屏）+ SAVE GIF（OVER 瞬间动图）；点太快 blob 未就绪走
     // requestSave 挂 pending 补下载——按钮任何时刻点都有效（2026-11-08「点保存没下载」根因）
     const btnRow = document.createElement('div');
@@ -619,12 +637,14 @@ export class Game {
     btnRow.appendChild(vbtn);
     btnRow.appendChild(gbtn);
     el.appendChild(img);
+    el.appendChild(reason);
     el.appendChild(hint);
     el.appendChild(btnRow);
     document.body.appendChild(el);
     this.deathCard = el;
     this.deathCardImg = img;
     this.deathHint = hint;
+    this.deathReason = reason;
   }
 
   private updateCamera(dt: number) {
