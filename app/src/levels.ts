@@ -22,6 +22,8 @@ export interface LevelDef {
   fallBridge?: { x1: number; y: number; x2: number }[];
   /** 左右挡墙 [x, yBottom, yTop] */
   walls?: [number, number, number][];
+  /** 够快目标线（秒，LEVEL_SPEC P0-2）：par = round(autoTime×1.3+2)，auto 全油门基准留 30% 真人余量 */
+  parTime?: number;
 }
 
 const SPIKE_FLOOR = -5.5; // 尖刺池池底深度（ESTIMATED）
@@ -30,6 +32,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 1 关：平地直线，熟悉油门（约 3 屏） ----
   {
     name: 'THROTTLE',
+    parTime: 8, // P0-2: auto 基准 4.8s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 52, y: 0 },
     killY: -12,
@@ -43,6 +46,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 2 关：缓坡上下（约 4 屏） ----
   {
     name: 'HILLS',
+    parTime: 10, // P0-2: auto 基准 6.3s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 70, y: 0 },
     killY: -12,
@@ -61,6 +65,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 3 关：跳 gap（下有红尖刺池）（约 4 屏） ----
   {
     name: 'THE GAP',
+    parTime: 10, // P0-2: auto 基准 6.1s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 69, y: 0 },
     killY: -12,
@@ -79,6 +84,7 @@ export const LEVELS: LevelDef[] = [
   // 板横跨窄坑，右端下转后搭在对岸平台边缘（车过枢轴后平稳开出）
   {
     name: 'SEESAW',
+    parTime: 12, // P0-2: auto 基准 7.6s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 74, y: 0 },
     killY: -12,
@@ -101,6 +107,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 5 关：复合连段（坡 + gap + 窄桥 + gap）（约 6 屏） ----
   {
     name: 'GAUNTLET',
+    parTime: 14, // P0-2: auto 基准 8.9s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 97, y: 0.6 },
     killY: -12,
@@ -135,6 +142,7 @@ export const LEVELS: LevelDef[] = [
   // 否则高速冲 V 底前轮砸平地必翻（实测 -16° 单段下坡 x=56 全灭）
   {
     name: 'ROLLERCOASTER',
+    parTime: 13, // P0-2: auto 基准 8.4s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 76, y: 0 },
     killY: -12,
@@ -161,6 +169,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 7 关：双连 gap（落台仅 4.5m，落地缓冲后立即再起跳） ----
   {
     name: 'TWIN GAPS',
+    parTime: 11, // P0-2: auto 基准 6.7s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 74, y: 0.8 },
     killY: -12,
@@ -183,6 +192,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 8 关：墩柱跳台（三个高墩间隙尖刺坑；墩右端上翘给起飞角，保持中高速连续跳） ----
   {
     name: 'STEPPERS',
+    parTime: 10, // P0-2: auto 基准 6s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 62, y: 0 },
     killY: -12,
@@ -209,6 +219,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 9 关：高空窄台（2.2 高台上两个 3m 缺口，速度管理是核心；掉缺口=深池尖刺） ----
   {
     name: 'HIGH ROAD',
+    parTime: 13, // P0-2: auto 基准 8.3s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 74, y: 0.6 },
     killY: -12,
@@ -232,6 +243,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 10 关：终局复合（大坡 gap → 下坡跷跷板 → 高角起跳 gap；全机制串联） ----
   {
     name: 'FINALE',
+    parTime: 12, // P0-2: auto 基准 8s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 82, y: 0.6 },
     killY: -12,
@@ -263,6 +275,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 11 关：双跷跷板连排（L4 机制 ×2，两坑间落台 5m，节奏衔接） ----
   {
     name: 'DOUBLE SEESAW',
+    parTime: 12, // P0-2: auto 基准 7.8s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 66, y: 0 },
     killY: -12,
@@ -289,6 +302,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 12 关：高空窄桥连走（台-桥-柱台-桥，桥下尖刺池；稳定行驶考验） ----
   {
     name: 'NARROW PATH',
+    parTime: 10, // P0-2: auto 基准 6.3s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 68, y: 0 },
     killY: -12,
@@ -313,6 +327,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 13 关：高台大跳（爬双坡上 5m 高台 → 高落差大 gap 飞落低台；落地冲击大） ----
   {
     name: 'HIGH DIVE',
+    parTime: 10, // P0-2: auto 基准 6.5s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 66, y: 0.2 },
     killY: -12,
@@ -333,6 +348,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 14 关：高空悬桥（2.2 高台间两段悬空薄板桥，桥下深渊无池底；平稳驾驶） ----
   {
     name: 'SKY BRIDGE',
+    parTime: 11, // P0-2: auto 基准 6.8s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 74, y: 0.6 },
     killY: -12,
@@ -355,6 +371,7 @@ export const LEVELS: LevelDef[] = [
   // （实测 dx=22 头拖行死）——定稿下坡 -10°、缓 -7.1°（转折 2.9°）、上扬 +8°/+11°
   {
     name: 'WAVE SPIKES',
+    parTime: 13, // P0-2: auto 基准 8.2s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 80, y: 1.8 },
     killY: -12,
@@ -398,6 +415,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 16 关：大跳（30m 长助跑全速 → 21.8° 高角起跳 → 8m 大 gap；L10 起跳坡口径放大） ----
   {
     name: 'LONG JUMP',
+    parTime: 10, // P0-2: auto 基准 5.8s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 60, y: -0.4 },
     killY: -12,
@@ -413,6 +431,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 17 关：跷跷板接窄桥（跷跷板坑 → 爬坡 → 窄桥 → 起跳 gap，机制连走） ----
   {
     name: 'SEESAW BRIDGE',
+    parTime: 13, // P0-2: auto 基准 8.3s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 76, y: 0.4 },
     killY: -12,
@@ -442,6 +461,7 @@ export const LEVELS: LevelDef[] = [
   // 平面上放刺=死路（平地车不会腾空，实测 x=34.5 全灭）——每阶尾部上扬 11° 给起飞角
   {
     name: 'STAIR DOWN',
+    parTime: 10, // P0-2: auto 基准 6.2s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 62, y: 0 },
     killY: -12,
@@ -472,6 +492,7 @@ export const LEVELS: LevelDef[] = [
   // 旧波1（顶 1.55 大落差）实测 x=24.6 后仰翻车全灭——波型必须用 L15 口径（顶 1.2、下坡接上扬起跳）
   {
     name: 'MIXER',
+    parTime: 14, // P0-2: auto 基准 9.6s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 84, y: 1.0 },
     killY: -12,
@@ -517,6 +538,7 @@ export const LEVELS: LevelDef[] = [
   // ---- 第 20 关：终局大串联（大坡 gap → 下坡跷跷板 → 爬坡窄桥 → 高角大 gap → 波浪收尾；全程 ~118m） ----
   {
     name: 'GRAND FINALE',
+    parTime: 17, // P0-2: auto 基准 11.7s ×1.3 + 2
     spawn: { x: 3.5, y: 0 },
     flag: { x: 114, y: 0.5 },
     killY: -12,
