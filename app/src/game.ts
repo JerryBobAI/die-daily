@@ -223,7 +223,7 @@ export class Game {
     if (this.hint) return; // 会话内只建一次
     const box = new Container();
     const main = new Text({
-      text: '→ GAS　← BRAKE',
+      text: '← BRAKE　→ GAS', // 左文右序对齐触控布局:左手半屏=刹车、右手半屏=油门(2026-11-12 用户反馈)
       style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 26, fontWeight: 'bold', fill: 0x111111, letterSpacing: 3 },
     });
     main.anchor.set(0.5, 0);
