@@ -56,8 +56,8 @@ export class Effects {
   /** CLEAR! 大字（通关定格期保持，reset/hideClear 清） */
   private clearText: Text | null = null;
   private clearT = -1;
-  /** 三目标章（CLEAR/ZERO/PAR）画进画面：分享图要带上（DOM 卡上的章截图截不到，2026-11-12 用户反馈） */
-  private medalNodes: (Graphics | Text)[] = [];
+  /** 印章节点（死因章+三目标章）：透明底描边式斜盖在照片上，像邮戳/验讫章 */
+  private stampNodes: Container[] = [];
   /** vignette 目标透明度由 game 控制 */
   vigAlpha = 0;
   private vigTarget = 0;
@@ -179,7 +179,7 @@ export class Effects {
     this.clearT = 0;
   }
 
-  /** 弹结算卡时清庆祝残留（DOM 卡接管舞台） */
+  /** 弹结算卡时清庆祝残留（DOM 卡接管舞台；印章一并清） */
   hideClear() {
     if (this.clearText) {
       this.clearText.destroy();
@@ -187,8 +187,13 @@ export class Effects {
     }
     this.clearT = -1;
     this.confetti = [];
-    for (const n of this.medalNodes) n.destroy();
-    this.medalNodes = [];
+    this.clearStamps();
+  }
+
+  /** 清全部印章（通关/死亡共用一个池：重开 reset 与通关收场 hideClear 各自触发，幂等） */
+  clearStamps() {
+    for (const n of this.stampNodes) n.destroy({ children: true });
+    this.stampNodes = [];
   }
 
   /** 通关照抓帧时隐藏 CLEAR 字（结算卡标题已有 LEVEL CLEAR，照片里重复——2026-11-08 用户反馈；录屏/实时画面不受影响） */
@@ -196,49 +201,53 @@ export class Effects {
     if (this.clearText) this.clearText.visible = v;
   }
 
-  /** 三目标章画进通关画面（CLEAR 恒亮 / ZERO 0 死 / PAR 够快，未达成灰）。
-   *  挂 fxLayer 屏幕层：canvas 截图/录屏/GIF 全包含——分享图必须带上章（DOM 卡截不到，2026-11-12 用户反馈）。
-   *  抓帧时不像 CLEAR! 字那样隐藏：章本身就是分享物的一部分 */
+  /** 印章基元：透明底+粗外框+细内框（邮戳双线感）+粗字，整体斜盖。
+   *  挂 fxLayer 屏幕层 → canvas 截图/录屏/GIF 全包含（DOM 卡截不到，2026-11-12 用户反馈）；
+   *  不做实底——描边式盖在照片上不遮主体内容 */
+  private stamp(text: string, cx: number, cy: number, rot: number, size: number, color: number) {
+    const t = new Text({
+      text,
+      style: {
+        fontFamily: 'ui-monospace, Menlo, monospace',
+        fontSize: size,
+        fontWeight: '900',
+        letterSpacing: size * 0.16,
+        fill: color,
+      },
+    });
+    const w = t.width + size * 1.1;
+    const h = size * 1.85;
+    const g = new Graphics();
+    g.roundRect(-w / 2, -h / 2, w, h, size * 0.28).stroke({ width: Math.max(3, size * 0.13), color });
+    g.roundRect(-w / 2 + size * 0.16, -h / 2 + size * 0.16, w - size * 0.32, h - size * 0.32, size * 0.16).stroke({
+      width: 1.5,
+      color,
+      alpha: 0.65,
+    });
+    t.anchor.set(0.5, 0.5);
+    const c = new Container();
+    c.addChild(g, t);
+    c.position.set(cx, cy);
+    c.rotation = rot;
+    this.fxLayer.addChild(c);
+    this.stampNodes.push(c);
+    return c;
+  }
+
+  /** 死因章：红章斜盖死亡照中上（盖在事故现场上）；seesaw 关附 FULL THROTTLE 副章点破因果。
+   *  doDeath 时盖下，dying 全程可见（重开 reset 清），抓帧照自带 */
+  deathStamp(main: string, tip: string | null, W: number, H: number) {
+    this.stamp(main, W * 0.5, H * 0.34, -0.14, Math.min(46, (W * 0.62) / (main.length * 0.85)), C.COLOR_SPIKE);
+    if (tip) this.stamp(tip, W * 0.6, H * 0.34 + 58, 0.09, 22, 0x222222);
+  }
+
+  /** 三目标章：CLEAR/ZERO/PAR 各自斜盖、位置错落（像三枚邮票盖在通关照上）。
+   *  CLEAR 恒亮绿章（通关色），ZERO/PAR 达成黑章、未达成灰章。
+   *  位置避开黑车身（车旗群组居中占 55%）：PAR 在旗杆右侧白地——首版 (0.55,0.52) 叠后轮被淹没（实测） */
   clearMedals(zero: boolean, par: boolean, W: number, H: number) {
-    const specs = [
-      { label: 'CLEAR', on: true },
-      { label: 'ZERO', on: zero },
-      { label: 'PAR', on: par },
-    ];
-    const h = 40;
-    const pad = 18;
-    const gap = 14;
-    // 先量后画：总宽 = 各章文字宽 + 左右 padding，章间距 gap
-    let total = -gap;
-    const texts = specs.map((s) => {
-      const t = new Text({
-        text: s.label,
-        style: {
-          fontFamily: 'ui-monospace, Menlo, monospace',
-          fontSize: 20,
-          fontWeight: '800',
-          letterSpacing: 3,
-          fill: s.on ? 0xffffff : 0x9a9a9a,
-        },
-      });
-      total += t.width + pad * 2 + gap;
-      return t;
-    });
-    let x = W / 2 - total / 2;
-    const y = H * 0.88; // 底部黑地是构图稳定空旷区（车旗群组占中上，表面线 ≤H*0.62）——上部会压骑手/教学文字（首版实测）
-    specs.forEach((s, i) => {
-      const t = texts[i]!;
-      const w = t.width + pad * 2;
-      const g = new Graphics();
-      // 黑底白描边白字：黑地上读作白描边胶囊轮廓，白地上读作黑胶囊——两种背景都成立
-      g.roundRect(x, y, w, h, h / 2).fill({ color: 0x111111 });
-      g.roundRect(x, y, w, h, h / 2).stroke({ width: 2, color: s.on ? 0xffffff : 0x777777 });
-      t.anchor.set(0.5, 0.5);
-      t.position.set(x + w / 2, y + h / 2);
-      this.fxLayer.addChild(g, t);
-      this.medalNodes.push(g, t);
-      x += w + gap;
-    });
+    this.stamp('CLEAR', W * 0.38, H * 0.3, -0.12, 40, C.COLOR_FLAG);
+    this.stamp('ZERO', W * 0.62, H * 0.4, 0.08, 27, zero ? 0x111111 : 0x9e9e9e);
+    this.stamp('PAR', W * 0.72, H * 0.56, -0.05, 27, par ? 0x111111 : 0x9e9e9e);
   }
 
   /** 每帧调用（渲染节拍） */
