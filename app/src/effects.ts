@@ -216,20 +216,20 @@ export class Effects {
     return c;
   }
 
-  /** 死因章：红章斜盖死亡照中上（盖在事故现场上）；seesaw 关附 FULL THROTTLE 副章点破因果。
+  /** 死因章：红章斜盖死亡照顶部天空区——人车群组居中，顶部恒空旷，只偶尔擦到抛飞的肢体边缘；seesaw 关附 FULL THROTTLE 副章（正下方）点破因果。
    *  doDeath 时盖下，dying 全程可见（重开 reset 清），抓帧照自带 */
   deathStamp(main: string, tip: string | null, W: number, H: number) {
-    this.stamp(main, W * 0.5, H * 0.34, -0.14, Math.min(46, (W * 0.62) / (main.length * 0.85)), C.COLOR_SPIKE);
-    if (tip) this.stamp(tip, W * 0.6, H * 0.34 + 58, 0.09, 22, 0x222222);
+    this.stamp(main, W * 0.5, H * 0.14, -0.14, Math.min(46, (W * 0.62) / (main.length * 0.85)), C.COLOR_SPIKE);
+    if (tip) this.stamp(tip, W * 0.5, H * 0.14 + 58, 0.09, 22, 0x222222);
   }
 
   /** 三目标章：CLEAR/ZERO/PAR 各自斜盖、位置错落（像三枚邮票盖在通关照上）。
    *  CLEAR 恒亮绿章（通关色），ZERO/PAR 达成黑章、未达成灰章。
-   *  位置避开黑车身（车旗群组居中占 55%）：PAR 在旗杆右侧白地——首版 (0.55,0.52) 叠后轮被淹没（实测） */
+   *  全部放底部黑地——构图恒车旗居中、黑地在画面下沿，章永不压人车主体（白底贴黑地=贴纸效果） */
   clearMedals(zero: boolean, par: boolean, W: number, H: number) {
-    this.stamp('CLEAR', W * 0.38, H * 0.3, -0.12, 40, C.COLOR_FLAG);
-    this.stamp('ZERO', W * 0.62, H * 0.4, 0.08, 27, zero ? 0x111111 : 0x9e9e9e);
-    this.stamp('PAR', W * 0.72, H * 0.56, -0.05, 27, par ? 0x111111 : 0x9e9e9e);
+    this.stamp('CLEAR', W * 0.36, H * 0.86, -0.1, 40, C.COLOR_FLAG);
+    this.stamp('ZERO', W * 0.52, H * 0.9, 0.07, 27, zero ? 0x111111 : 0x9e9e9e);
+    this.stamp('PAR', W * 0.66, H * 0.85, -0.06, 27, par ? 0x111111 : 0x9e9e9e);
   }
 
   /** 每帧调用（渲染节拍） */
