@@ -1,0 +1,22 @@
+{
+  "name": "die-daily",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "play": "bash scripts/play.sh",
+    "check:publish": "node scripts/check-publish.mjs"
+  },
+  "main": "electron/main.cjs",
+  "dependencies": {
+    "gifenc": "^1.0.3",
+    "pixi.js": "^8.6.6",
+    "planck": "^1.1.0"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0"
+  }
+}

@@ -1,0 +1,109 @@
+/**
+ * 入口。支持三类启动方式：
+ *  - 直接打开：正常游玩
+ *  - --screenshot（URL 参数 ?--screenshot=path.png 或 hash）：正常启动，
+ *    按住油门展示行驶帧，约 120 帧后把画面 PNG 写入 window.__dieDailyScreenshotDataUrl
+ *    并置 document.title = SCREENSHOT_READY（headless runner 读取后存盘退出）
+ *  - --self-test（?--self-test=path.json）：脚本输入驱动核心循环，结果 JSON
+ *    写入 window.__dieDailySelfTest，title = SELFTEST_READY
+ */
+import { Game } from './game';
+import { runSelfTest, teleportBike } from './selftest';
+import { LEVELS } from './levels';
+import { Vec2 } from 'planck';
+
+function readArg(name: string): string | null {
+  const rawSearch = location.search.replace(/^\?/, '');
+  const rawHash = location.hash.replace(/^#/, '');
+  const sources = [
+    new URLSearchParams(rawSearch),
+    new URLSearchParams(rawHash),
+    new URLSearchParams(rawHash.replace(/^--+/, '')),
+  ];
+  for (const p of sources) {
+    const v = p.get(name) ?? p.get(`--${name}`) ?? p.get(`-${name}`);
+    if (v !== null) return v === '' ? '1' : v;
+  }
+  return null;
+}
+
+function boot() {
+  const shotArg = readArg('screenshot');
+  const testArg = readArg('self-test') ?? readArg('selftest');
+  const w = window as unknown as Record<string, unknown>;
+
+  if (testArg !== null) {
+    const game = new Game();
+    w.__dieDailyGame = game;
+    game
+      .init(document.body, { manual: true })
+      .then(() => {
+        const result = runSelfTest(game);
+        w.__dieDailySelfTest = result;
+        w.__dieDailySelfTestDone = true;
+        const allPass = result.steps.every((s) => s.passed);
+        document.title = 'SELFTEST_READY';
+        console.log(`[diedaily] self-test ${allPass ? 'ALL PASS' : 'FAIL'} ${JSON.stringify(result)}`);
+      })
+      .catch((e) => {
+        document.title = 'SELFTEST_ERROR';
+        console.error('[diedaily] self-test error', e);
+      });
+    return;
+  }
+
+  const game = new Game();
+  w.__dieDailyGame = game;
+  w.__dieDailyScreenshot = () => (game.app.canvas as HTMLCanvasElement).toDataURL('image/png');
+  game.init(document.body).then(() => {
+    console.log('[diedaily] ready');
+    // 巡检参数：跳关 / 传送 / 定格场景（截图验收用，不影响正常游玩）
+    const lvlArg = readArg('level');
+    const sceneArg = readArg('scene');
+    if (lvlArg !== null && !sceneArg) {
+      const idx = Math.max(1, Math.min(LEVELS.length, parseInt(lvlArg, 10) || 1)) - 1;
+      game.loadLevel(idx);
+    }
+    if (sceneArg === 'death') {
+      // 死亡瞬间定格：ragdoll 抛飞 + 红星爆闪 + vignette
+      game.loadLevel(2);
+      teleportBike(game, 30, -4.4, 0, -4);
+      // 相机直接对准死亡现场（否则 lerp 半路画面不在死亡点）
+      game.cam.x = 30;
+      game.cam.y = -3.3;
+      game.hooks.onUpdate = () => {
+        if (game.state === 'dying' && game.timer > 0.12) game.freezePhysics = true;
+      };
+    } else if (sceneArg === 'clear') {
+      // 通关定格 0.5 秒后的结算卡
+      game.loadLevel(1);
+      teleportBike(game, 69, 1.5, 0, 0);
+      game.play.bike.chassis.setLinearVelocity(Vec2(9, 0));
+    } else if (shotArg !== null) {
+      let simT = 0;
+      game.hooks.onUpdate = (dt) => {
+        simT += dt;
+        // 展示行驶状态：0.4s 起按住油门（悬挂压缩、轮辐转动）
+        game.input.synthetic.right = simT > 0.4 && simT < 1.7;
+      };
+    }
+    if (shotArg !== null) {
+      game.hooks.onRender = (f) => {
+        if (f >= 120) doScreenshot();
+      };
+    }
+  });
+
+  let shotDone = false;
+  function doScreenshot() {
+    if (shotDone) return;
+    shotDone = true;
+    const dataUrl = (game.app.canvas as HTMLCanvasElement).toDataURL('image/png');
+    w.__dieDailyScreenshotDataUrl = dataUrl;
+    w.__dieDailyScreenshotDone = true;
+    document.title = 'SCREENSHOT_READY';
+    console.log(`[diedaily] screenshot ready (${dataUrl.length} bytes base64)`);
+  }
+}
+
+boot();

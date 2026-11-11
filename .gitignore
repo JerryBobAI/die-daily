@@ -3,7 +3,8 @@ dist/
 game.zip
 .DS_Store
 *.log
+.attic/
 app/artifacts/
 app/shots/
 app/exec/
-app/
+
