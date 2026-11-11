@@ -545,11 +545,7 @@ export class Game {
     el.style.cssText =
       'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;' +
       'padding:14px 0 calc(env(safe-area-inset-bottom, 0px) + 10px);';
-    const title = document.createElement('div');
-    title.textContent = 'LEVEL CLEAR';
-    title.style.cssText =
-      "font:800 30px/1 ui-monospace, Menlo, monospace;color:#111;letter-spacing:6px;";
-    // 三目标章已搬进画面（fx.clearMedals 挂 fxLayer）：canvas 截图/录屏全包含，DOM 行截不到（2026-11-12 用户反馈）
+    // LEVEL CLEAR 标题退役：画面里已有 CLEAR 绿章斜盖（手机上两处重复，2026-11-12 用户反馈）
     const img = document.createElement('img');
     img.style.cssText =
       'flex:1 1 0;min-height:0;width:min(94vw,1280px);object-fit:contain;border:4px solid #111;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.25);cursor:pointer;background:#fff;display:block;';
@@ -585,7 +581,6 @@ export class Game {
     bottom.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px;';
     bottom.appendChild(hint);
     bottom.appendChild(btnRow);
-    el.appendChild(title);
     el.appendChild(img);
     el.appendChild(bottom);
     document.body.appendChild(el);
