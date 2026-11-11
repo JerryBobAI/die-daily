@@ -55,7 +55,7 @@ function boot() {
   const game = new Game();
   w.__dieDailyGame = game;
   w.__dieDailyScreenshot = () => (game.app.canvas as HTMLCanvasElement).toDataURL('image/png');
-  game.init(document.body).then(() => {
+  game.init(document.body, { debug: readArg('debug') === '1' }).then(() => {
     console.log('[diedaily] ready');
     // 巡检参数：跳关 / 传送 / 定格场景（截图验收用，不影响正常游玩）
     const lvlArg = readArg('level');

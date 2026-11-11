@@ -13,7 +13,7 @@ import { UI } from './ui';
 import { Input } from './input';
 import { GameAudio } from './audio';
 import { mountSettings } from './settings';
-import { recordClear, getLevelRecord, type LevelRecord } from './progress';
+import { recordClear, getLevelRecord, recordAttempt, recordDeath, type LevelRecord } from './progress';
 import { mountOrientationGuard } from './orientation';
 import { Recorder } from './recorder';
 import { GifBuffer } from './gifbuffer';
@@ -112,7 +112,7 @@ export class Game {
     allowInput?: () => boolean;
   } = {};
 
-  async init(host: HTMLElement, opts?: { manual?: boolean }) {
+  async init(host: HTMLElement, opts?: { manual?: boolean; debug?: boolean }) {
     this.manual = opts?.manual ?? false;
     await this.app.init({
       resizeTo: window,
@@ -161,13 +161,17 @@ export class Game {
       if (!document.hidden) this.audio.unlock();
     });
     this.settingsUi = mountSettings(host, this.audio, {
-      levels: LEVELS.map((l) => l.name),
-      onLevelSelect: (i) => {
-        this.audio.unlock();
-        this.loadLevel(i);
-        this.deaths = 0;
-        this.deathShot = null;
-      },
+      // P1-6：选关下拉只进开发模式（?debug=1）——正式玩家两条解锁通道并存必走短的，
+      // 正式解锁走 P0-2 进度系统（当前 20 关线性开放，等进度语义扩了再接）
+      levels: opts?.debug ? LEVELS.map((l) => l.name) : undefined,
+      onLevelSelect: opts?.debug
+        ? (i) => {
+            this.audio.unlock();
+            this.loadLevel(i);
+            this.deaths = 0;
+            this.deathShot = null;
+          }
+        : undefined,
       onShakeToggle: (v) => {
         this.shakeEnabled = v;
         if (!v) this.trauma = 0;
@@ -266,6 +270,7 @@ export class Game {
 
   loadLevel(i: number) {
     this.levelIndex = i;
+    recordAttempt(i, this.manual); // P1-5 埋点：尝试次数（含死亡重开）
     this.gif.stop(); // 帧缓冲随新尝试重置
     this.recorder.stop(); // 上一段（中途重开等）先收尾
     this.recorder.start(this.app.canvas as HTMLCanvasElement, this.audio.captureTrack()); // 新尝试起录（音频已解锁时带声音）
@@ -409,6 +414,7 @@ export class Game {
 
   private doDeath(d: { reason: string; point: { x: number; y: number } }) {
     this.deaths += 1;
+    recordDeath(this.levelIndex, d.reason, this.manual); // P1-5 埋点：死因分布（退出原因分析）
     this.play.spawnRagdoll();
     this.riderGone = true;
     this.fx.burst(d.point.x, d.point.y);
