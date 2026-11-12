@@ -56,14 +56,14 @@ function boot() {
   w.__dieDailyGame = game;
   w.__dieDailyScreenshot = () => (game.app.canvas as HTMLCanvasElement).toDataURL('image/png');
   // P2-9 每日模式 v1：无巡检参数的启动=今日关（本地日期序号 % 关卡总数轮换）。
-  // ?level=N / ?scene= 巡检通道不受影响（回归基准走 ?level 全覆盖 20 关）
+  // ?level=N / ?scene= / --screenshot= 巡检通道不受影响（回归基准走 ?level 全覆盖 30 关）
   const lvlArg = readArg('level');
   const sceneArg = readArg('scene');
   const daily = (() => {
     const d = new Date();
     return (d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate()) % LEVELS.length;
   })();
-  game.init(document.body, { debug: readArg('debug') === '1', initialLevel: lvlArg === null && sceneArg === null ? daily : undefined }).then(() => {
+  game.init(document.body, { debug: readArg('debug') === '1', initialLevel: lvlArg === null && sceneArg === null && shotArg === null ? daily : undefined }).then(() => {
     console.log('[diedaily] ready');
     // 巡检参数：跳关 / 传送 / 定格场景（截图验收用，不影响正常游玩）
     if (lvlArg !== null && !sceneArg) {
