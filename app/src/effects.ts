@@ -216,22 +216,24 @@ export class Effects {
     return c;
   }
 
-  /** 死因章：红章斜盖死亡照顶部天空区——人车群组居中，顶部恒空旷，只偶尔擦到抛飞的肢体边缘；seesaw 关附 FULL THROTTLE 副章（正下方）点破因果。
+  /** 死因章：红章斜盖死亡照——横屏 0.14H 实测压顶栏 HUD（比例位置跨宽高比不守恒），
+   *  下移 0.22H（横竖屏都在顶栏下方天空带）；seesaw 关附 FULL THROTTLE 副章（正下方）点破因果。
    *  doDeath 时盖下，dying 全程可见（重开 reset 清），抓帧照自带 */
   deathStamp(main: string, tip: string | null, W: number, H: number) {
-    this.stamp(main, W * 0.5, H * 0.14, -0.14, Math.min(46, (W * 0.62) / (main.length * 0.85)), C.COLOR_SPIKE);
-    if (tip) this.stamp(tip, W * 0.5, H * 0.14 + 58, 0.09, 22, 0x222222);
+    this.stamp(main, W * 0.5, H * 0.22, -0.14, Math.min(46, (W * 0.62) / (main.length * 0.85)), C.COLOR_SPIKE);
+    if (tip) this.stamp(tip, W * 0.5, H * 0.22 + 58, 0.09, 22, 0x222222);
   }
 
-  /** 三目标章：CLEAR/ZERO/PAR 各自斜盖、位置错落（像三枚邮票盖在通关照上）。
+  /** 三目标章：CLEAR/ZERO/PAR 各自斜盖、右缘竖排错落（像三枚邮票贴在照片右缘）。
    *  CLEAR 恒亮绿章（通关色），ZERO/PAR 达成黑章、未达成灰章。
-   *  全部放底部黑地——构图恒车旗居中、黑地在画面下沿，章永不压人车主体（白底贴黑地=贴纸效果） */
+   *  位置推演（2026-11-12 用户横屏截图实锤顶部横排压 HUD 后重定）：抓帧构图=包围盒居中
+   *  zoom≤2.5，极限下包围盒占 70%W×87%H——上下缘无余量、左右缘各余 ~15%W，恒空区只有
+   *  左右缘；取右缘竖排，x 错落 0.86/0.90/0.87 + 异向旋转保邮票感。竖屏章右缘 707<720
+   *  边内、车右缘 ~480 不撞；zoom 极限+包围盒满宽时轻擦旗杆 ≤50px（白底贴纸可接受） */
   clearMedals(zero: boolean, par: boolean, W: number, H: number) {
-    // 顶部天空带（HUD 与操作提示之间）：死亡章同款稳定空区——
-    // 底部地面位在坑底通关关（L16 车停画面下部）会压到车手，2026-11-12 截图实锤后迁移
-    this.stamp('CLEAR', W * 0.42, H * 0.13, -0.09, 40, C.COLOR_FLAG);
-    this.stamp('ZERO', W * 0.58, H * 0.17, 0.06, 26, zero ? 0x111111 : 0x9e9e9e);
-    this.stamp('PAR', W * 0.72, H * 0.12, -0.05, 26, par ? 0x111111 : 0x9e9e9e);
+    this.stamp('CLEAR', W * 0.86, H * 0.26, -0.09, 36, C.COLOR_FLAG);
+    this.stamp('ZERO', W * 0.9, H * 0.42, 0.06, 24, zero ? 0x111111 : 0x9e9e9e);
+    this.stamp('PAR', W * 0.87, H * 0.58, -0.05, 24, par ? 0x111111 : 0x9e9e9e);
   }
 
   /** 每帧调用（渲染节拍） */
