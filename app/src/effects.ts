@@ -216,12 +216,18 @@ export class Effects {
     return c;
   }
 
-  /** 死因章：红章斜盖死亡照——横屏 0.14H 实测压顶栏 HUD（比例位置跨宽高比不守恒），
-   *  下移 0.22H（横竖屏都在顶栏下方天空带）；seesaw 关附 FULL THROTTLE 副章（正下方）点破因果。
+  /** 死因章：红章斜盖死亡照。死亡照与通关照同一构图（frameBothInView 包围盒居中）——
+   *  章画 0.5W 中央线必压恒居中的人车（2026-11-12 用户截图实锤 SPIKED+FULL THROTTLE 盖住车手），
+   *  同通关三章结论：恒空区只有左右缘 → 右缘竖排；seesaw 关附 FULL THROTTLE 副章点破因果。
    *  doDeath 时盖下，dying 全程可见（重开 reset 清），抓帧照自带 */
   deathStamp(main: string, tip: string | null, W: number, H: number) {
-    this.stamp(main, W * 0.5, H * 0.22, -0.14, Math.min(46, (W * 0.62) / (main.length * 0.85)), C.COLOR_SPIKE);
-    if (tip) this.stamp(tip, W * 0.5, H * 0.22 + 58, 0.09, 22, 0x222222);
+    const mainSt = this.stamp(main, W * 0.86, H * 0.26, -0.09, Math.min(46, (W * 0.3) / (main.length * 0.85)), C.COLOR_SPIKE);
+    // 右缘锚定（比例 x 对长文案溢屏：FLIPPED OUT 实测贴边裁字）——按实际框宽校正，留 16px 吸收旋转角
+    mainSt.x = W - 16 - mainSt.width / 2;
+    if (tip) {
+      const tipSt = this.stamp(tip, W * 0.89, H * 0.44, 0.06, 22, 0x222222);
+      tipSt.x = W - 16 - tipSt.width / 2;
+    }
   }
 
   /** 三目标章：CLEAR/ZERO/PAR 各自斜盖、右缘竖排错落（像三枚邮票贴在照片右缘）。
