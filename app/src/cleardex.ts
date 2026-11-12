@@ -67,8 +67,8 @@ export const CLEAR_TYPES: ClearType[] = [
   },
 ];
 
-/** 锁定卡占位注释（不剧透类型名，只给收集指引） */
-export const CLEAR_LOCKED_HINT = 'FINISH WEIRD TO UNLOCK';
+/** 锁定卡占位注释（不剧透类型名——「差点死掉却过了」点题即钩子，2026-11-13 用户选 B） */
+export const CLEAR_LOCKED_HINT = "ALMOST DIED AND STILL MADE IT? THAT'S A CARD.";
 
 /** 碰旗姿态 → 命中的类型 key 列表（可叠加：腾空+歪姿态同照进多册） */
 export function judgeClearTypes(p: ClearPose): string[] {

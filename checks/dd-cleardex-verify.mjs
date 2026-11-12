@@ -151,16 +151,19 @@ await page.waitForFunction(
   { timeout: 5000 },
 );
 await page.waitForTimeout(120);
-await page.click('[data-cleardex-entry]');
+// 单入口两 tab（2026-11-13 用户裁决）：点 DEATHDEX 行 → 切 CLEAR DEX tab
+await page.click('[data-dex-entry]');
 await page.waitForFunction(
-  () => document.querySelector('[data-cleardex]')?.style.display === 'flex',
+  () => document.querySelector('[data-dex]')?.style.display === 'flex',
   null,
   { timeout: 5000 },
 );
-ok('A1 CLEARDEX 入口出现、浮层打开', true);
+await page.click('[data-tab="clear"]');
+await page.waitForTimeout(150);
+ok('A1 图鉴入口出现、切 CLEAR DEX tab 打开', true);
 const readCards = () =>
   page.evaluate(() => {
-    const layer = document.querySelector('[data-cleardex]');
+    const layer = document.querySelector('[data-dex]');
     const cards = [...layer.querySelectorAll('[data-reason]')];
     const out = {};
     for (const c of cards) {
@@ -181,24 +184,24 @@ await page.screenshot({ path: '/tmp/dd-cleardex-A.png' });
 // 相册链路：点 flying 卡 → 相册（数量==localStorage）→ 关回图鉴
 await page.click('[data-reason="flying"]');
 await page.waitForFunction(
-  () => document.querySelector('[data-cleardex-album]')?.style.display === 'flex',
+  () => document.querySelector('[data-dex-album]')?.style.display === 'flex',
   null,
   { timeout: 3000 },
 ).catch(() => {});
-const albumN = await page.evaluate(() => document.querySelectorAll('[data-cleardex-album] [data-shot]').length);
+const albumN = await page.evaluate(() => document.querySelectorAll('[data-dex-album] [data-shot]').length);
 const flyingN = await page.evaluate(
   () => (JSON.parse(localStorage.getItem('diedaily-clearshots-v1') || '{}').flying || []).length,
 );
 ok('A3 点解锁卡→相册打开、缩略图数==localStorage', albumN > 0 && albumN === flyingN);
 await page.screenshot({ path: '/tmp/dd-cleardex-album.png' });
-await page.click('[data-cleardex-album-close]');
+await page.click('[data-dex-album-close]');
 const albumClosed = await page.evaluate(
-  () => document.querySelector('[data-cleardex-album]')?.style.display === 'none'
-    && document.querySelector('[data-cleardex]')?.style.display === 'flex',
+  () => document.querySelector('[data-dex-album]')?.style.display === 'none'
+    && document.querySelector('[data-dex]')?.style.display === 'flex',
 );
 ok('A4 关相册回图鉴（图鉴保持打开）', albumClosed);
 
-// ---------- 场景 B：无数据隐藏（清档→无 CLEARDEX 入口） ----------
+// ---------- 场景 B：无数据隐藏（清档→无图鉴入口） ----------
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}?level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
@@ -210,10 +213,10 @@ await page.waitForFunction(
 );
 await page.waitForTimeout(120);
 const hasEntry = await page.evaluate(() => {
-  const b = document.querySelector('[data-cleardex-entry]');
+  const b = document.querySelector('[data-dex-entry]');
   return !!b && b.getBoundingClientRect().width > 0;
 });
-ok('B1 无数据→无 CLEARDEX 入口', hasEntry === false);
+ok('B1 无数据→无图鉴入口', hasEntry === false);
 await page.screenshot({ path: '/tmp/dd-cleardex-B.png' });
 
 console.log(`\n${fails === 0 ? 'ALL PASS' : `FAIL ×${fails}`}   截图: /tmp/dd-cleardex-A.png /tmp/dd-cleardex-album.png /tmp/dd-cleardex-B.png`);

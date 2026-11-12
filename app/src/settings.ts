@@ -83,15 +83,22 @@ interface GallerySlot {
   lockedHint: string;
   shots(): GalleryShot[];
 }
-interface GalleryCfg {
-  id: string; // data- 定位前缀：data-<id> / data-<id>-album / data-<id>-entry …（dex/cleardex）
-  iconKey: string; // 面板行 icon
-  label: string; // 面板行 label
-  title: string; // 浮层标题
+/** 图鉴 tab（2026-11-13 用户裁决：一个入口两个 tab——通关图鉴惊险类型稀有，
+ *  独立入口的显隐依赖「命中过」埋点，正常玩法长期隐藏=功能不可见） */
+interface GalleryTab {
+  key: string; // tab 定位（dataset.tab）
+  title: string; // tab 文字 + 浮层语义
   badge(): { text: string; done: boolean };
   slots(): GallerySlot[];
   emptyHint: string; // 空相册文案
-  hasData(): boolean; // 入口显隐（无埋点数据不空跑）
+  hasData(): boolean; // 入口显隐（任一 tab 有数据即显示入口）
+}
+
+interface GalleryCfg {
+  id: string; // data- 定位前缀：data-<id> / data-<id>-album / data-<id>-entry …
+  iconKey: string; // 面板行 icon
+  label: string; // 面板行 label
+  tabs: GalleryTab[];
 }
 
 /**
@@ -155,7 +162,7 @@ function mountGallery(
     return c;
   };
 
-  const openAlbum = (slot: GallerySlot) => {
+  const openAlbum = (slot: GallerySlot, emptyHint: string) => {
     const shots = slot.shots();
     albumCard.innerHTML = '';
     const head = document.createElement('div');
@@ -174,7 +181,7 @@ function mountGallery(
     if (shots.length === 0) {
       // 空相册：解锁来自旧档计数（截图功能上线前），还没存过照片
       const empty = document.createElement('div');
-      empty.textContent = cfg.emptyHint;
+      empty.textContent = emptyHint;
       empty.style.cssText = `font:700 11px/1 ${F};color:#8a8a8a;letter-spacing:1px;text-align:center;padding:30px 0;`;
       albumCard.appendChild(empty);
       albumLayer.style.display = 'flex';
@@ -202,14 +209,38 @@ function mountGallery(
     albumLayer.style.display = 'flex';
   };
 
+  // 当前 tab：默认落「有数据的第一个」（否则只有通关数据时打开看见空死亡册）
+  let curTab = Math.max(0, cfg.tabs.findIndex((t) => t.hasData()));
+
   const render = () => {
-    const b = cfg.badge();
+    const tab = cfg.tabs[curTab];
+    const b = tab.badge();
     card.innerHTML = '';
     const head = document.createElement('div');
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
-    const title = document.createElement('span');
-    title.textContent = cfg.title;
-    title.style.cssText = `font:700 15px/1 ${F};color:#111;letter-spacing:1px;`;
+    // tab 栏：选中黑底白字，未选中描边（文字即 tab 语义，省一层标题）
+    const tabsBox = document.createElement('div');
+    tabsBox.style.cssText = 'display:flex;gap:6px;flex:1;min-width:0;';
+    cfg.tabs.forEach((t, i) => {
+      const tb = document.createElement('div');
+      tb.dataset.tab = t.key; // 验收脚本切换 tab 用
+      tb.textContent = t.title;
+      const sel = i === curTab;
+      tb.style.cssText =
+        `font:700 11px/1 ${F};letter-spacing:0.5px;padding:7px 10px;border-radius:7px;cursor:pointer;` +
+        'user-select:none;white-space:nowrap;flex:none;' +
+        (sel
+          ? `background:#111;color:#fff;border:2px solid #111;`
+          : `background:#fff;color:#8a8a8a;border:2px solid #111;`);
+      tb.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (curTab !== i) {
+          curTab = i;
+          render();
+        }
+      });
+      tabsBox.appendChild(tb);
+    });
     const badge = document.createElement('span');
     if (b.done) {
       badge.textContent = b.text;
@@ -223,14 +254,14 @@ function mountGallery(
       e.stopPropagation();
       close();
     });
-    head.appendChild(title);
+    head.appendChild(tabsBox);
     head.appendChild(badge);
     head.appendChild(c);
     card.appendChild(head);
 
     const grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;';
-    for (const s of cfg.slots()) {
+    for (const s of tab.slots()) {
       const cell = document.createElement('div');
       cell.dataset.reason = s.key; // 验收脚本定位用
       cell.style.cssText = `border:2px solid #111;border-radius:10px;padding:10px;background:${s.unlocked ? '#fff' : '#f0f0f0'};`;
@@ -277,7 +308,7 @@ function mountGallery(
         cell.style.cursor = 'pointer';
         cell.addEventListener('pointerdown', (ev) => {
           ev.stopPropagation();
-          openAlbum(s);
+          openAlbum(s, tab.emptyHint);
         });
       }
       grid.appendChild(cell);
@@ -288,7 +319,7 @@ function mountGallery(
   // 面板入口行：无埋点数据先藏（不空跑）；齿轮 open 时重判（数据会话内增长）
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
-  row.style.display = cfg.hasData() ? 'flex' : 'none';
+  row.style.display = cfg.tabs.some((t) => t.hasData()) ? 'flex' : 'none';
   const name = document.createElement('span');
   name.appendChild(rowIcon(cfg.iconKey));
   name.appendChild(document.createTextNode(cfg.label));
@@ -450,87 +481,85 @@ export function mountSettings(
     panel.appendChild(row);
   }
 
-  // 两套图鉴共用浮层工厂：死法图鉴（P2-10）+ 通关图鉴（cleardex）。
-  // 入口行只在有埋点数据时渲染（依赖倒置不空跑）；齿轮 open 时重判显隐（数据会话内增长）
-  const deathGallery = mountGallery(host, panel, () => {
+  // 图鉴单入口两 tab（2026-11-13 用户裁决：DEATH/CLEAR 合并——通关惊险类型稀有，
+  // 独立入口显隐依赖「命中过」埋点，正常玩法长期隐藏=功能不可见）
+  const gallery = mountGallery(host, panel, () => {
     open = false;
     sync();
   }, {
     id: 'dex',
     iconKey: 'dex',
     label: 'DEATHDEX',
-    title: 'DEATH DEX',
-    badge: () => {
-      const totals = collectDeaths();
-      if (dexComplete(totals)) return { text: '★ ALL DEATHS COLLECTED ★', done: true };
-      const n = DEX_ENTRIES.filter((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD).length;
-      return { text: `COLLECTED ${n}/${DEX_ENTRIES.length}`, done: false };
-    },
-    slots: () => {
-      const totals = collectDeaths();
-      return DEX_ENTRIES.map((e) => {
-        const count = totals[e.reason] ?? 0;
-        const unlocked = count >= DEX_THRESHOLD;
-        const shot = unlocked ? deathShots.best(e.reason) : null;
-        return {
-          key: e.reason,
-          count,
-          threshold: DEX_THRESHOLD,
-          unlocked,
-          cover: shot ? { img: shot.img, speed: shot.speed } : null,
-          iconSvg: e.icon,
-          silSvg: e.sil,
-          name: e.name,
-          quip: e.quip,
-          lockedHint: DEX_LOCKED_HINT,
-          shots: () => deathShots.all(e.reason).map((s) => ({ img: s.img, cap: `LV${s.level + 1} · ${s.speed.toFixed(1)} M/S` })),
-        };
-      });
-    },
-    emptyHint: 'NO PHOTOS YET — DIE AGAIN',
-    hasData: hasDexData,
+    tabs: [
+      {
+        key: 'death',
+        title: 'DEATH DEX',
+        badge: () => {
+          const totals = collectDeaths();
+          if (dexComplete(totals)) return { text: '★ ALL DEATHS COLLECTED ★', done: true };
+          const n = DEX_ENTRIES.filter((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD).length;
+          return { text: `COLLECTED ${n}/${DEX_ENTRIES.length}`, done: false };
+        },
+        slots: () => {
+          const totals = collectDeaths();
+          return DEX_ENTRIES.map((e) => {
+            const count = totals[e.reason] ?? 0;
+            const unlocked = count >= DEX_THRESHOLD;
+            const shot = unlocked ? deathShots.best(e.reason) : null;
+            return {
+              key: e.reason,
+              count,
+              threshold: DEX_THRESHOLD,
+              unlocked,
+              cover: shot ? { img: shot.img, speed: shot.speed } : null,
+              iconSvg: e.icon,
+              silSvg: e.sil,
+              name: e.name,
+              quip: e.quip,
+              lockedHint: DEX_LOCKED_HINT,
+              shots: () => deathShots.all(e.reason).map((s) => ({ img: s.img, cap: `LV${s.level + 1} · ${s.speed.toFixed(1)} M/S` })),
+            };
+          });
+        },
+        emptyHint: 'NO PHOTOS YET — DIE AGAIN',
+        hasData: hasDexData,
+      },
+      {
+        key: 'clear',
+        title: 'CLEAR DEX',
+        badge: () => {
+          const totals = collectClearTypes();
+          if (clearDexComplete(totals)) return { text: '★ ALL FINISHES COLLECTED ★', done: true };
+          const n = CLEAR_TYPES.filter((t) => (totals[t.key] ?? 0) >= CLEAR_THRESHOLD).length;
+          return { text: `COLLECTED ${n}/${CLEAR_TYPES.length}`, done: false };
+        },
+        slots: () => {
+          const totals = collectClearTypes();
+          return CLEAR_TYPES.map((t) => {
+            const count = totals[t.key] ?? 0;
+            const unlocked = count >= CLEAR_THRESHOLD;
+            const shot = unlocked ? clearShots.best(t.key) : null;
+            return {
+              key: t.key,
+              count,
+              threshold: CLEAR_THRESHOLD,
+              unlocked,
+              cover: shot ? { img: shot.img, speed: shot.speed } : null,
+              iconSvg: t.icon,
+              silSvg: t.sil,
+              name: t.name,
+              quip: t.quip,
+              lockedHint: CLEAR_LOCKED_HINT,
+              shots: () => clearShots.all(t.key).map((s) => ({ img: s.img, cap: `LV${s.level + 1} · ${s.speed.toFixed(1)} M/S` })),
+            };
+          });
+        },
+        emptyHint: 'NO PHOTOS YET — FINISH WEIRD',
+        hasData: hasCleardexData,
+      },
+    ],
   });
-  const dexRow = deathGallery.row;
-
-  const clearGallery = mountGallery(host, panel, () => {
-    open = false;
-    sync();
-  }, {
-    id: 'cleardex',
-    iconKey: 'trophy',
-    label: 'CLEARDEX',
-    title: 'CLEAR DEX',
-    badge: () => {
-      const totals = collectClearTypes();
-      if (clearDexComplete(totals)) return { text: '★ ALL FINISHES COLLECTED ★', done: true };
-      const n = CLEAR_TYPES.filter((t) => (totals[t.key] ?? 0) >= CLEAR_THRESHOLD).length;
-      return { text: `COLLECTED ${n}/${CLEAR_TYPES.length}`, done: false };
-    },
-    slots: () => {
-      const totals = collectClearTypes();
-      return CLEAR_TYPES.map((t) => {
-        const count = totals[t.key] ?? 0;
-        const unlocked = count >= CLEAR_THRESHOLD;
-        const shot = unlocked ? clearShots.best(t.key) : null;
-        return {
-          key: t.key,
-          count,
-          threshold: CLEAR_THRESHOLD,
-          unlocked,
-          cover: shot ? { img: shot.img, speed: shot.speed } : null,
-          iconSvg: t.icon,
-          silSvg: t.sil,
-          name: t.name,
-          quip: t.quip,
-          lockedHint: CLEAR_LOCKED_HINT,
-          shots: () => clearShots.all(t.key).map((s) => ({ img: s.img, cap: `LV${s.level + 1} · ${s.speed.toFixed(1)} M/S` })),
-        };
-      });
-    },
-    emptyHint: 'NO PHOTOS YET — FINISH WEIRD',
-    hasData: hasCleardexData,
-  });
-
+  const dexRow = gallery.row;
 
   // 关卡下拉（原顶栏 DEBUG 列表迁入）：选择即跳关，面板收起
   if (opts?.levels?.length && opts.onLevelSelect) {
@@ -569,8 +598,8 @@ export function mountSettings(
     // 入口显隐每次打开面板重判：数据是会话内增长（真死满阈值后同会话内即可见图鉴），
     // mount 时一次性求值会让新数据永远看不见（headless 验收实锤）
     if (open) {
-      dexRow.style.display = hasDexData() ? 'flex' : 'none';
-      clearGallery.row.style.display = hasCleardexData() ? 'flex' : 'none';
+      // 入口按「任一 tab 有数据」显隐（tab 本身恒显——没数据的 tab 也给看 ??? 槽位=收集钩子）
+      dexRow.style.display = hasDexData() || hasCleardexData() ? 'flex' : 'none';
     }
     sync();
   });
@@ -587,10 +616,7 @@ export function mountSettings(
     setVisible(visible: boolean): void {
       gear.style.display = visible ? 'flex' : 'none';
       if (!visible && open) { open = false; sync(); } // 藏齿轮时顺带收起面板
-      if (!visible) {
-        deathGallery.close(); // 图鉴浮层（含相册）同理不与定格卡同屏
-        clearGallery.close();
-      }
+      if (!visible) gallery.close(); // 图鉴浮层（含相册）同理不与定格卡同屏
     },
   };
 }
