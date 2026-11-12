@@ -14,6 +14,8 @@ export interface LevelRecord {
   /** P1-5 埋点：尝试次数（loadLevel 每次 +1，含死亡重开）与死因分布——退出原因分析用 */
   attempts?: number;
   deathsByReason?: Record<string, number>;
+  /** 通关图鉴埋点（cleardex）：惊险通关类型命中分布（历史累计——照片只是视觉层，cap 踢图不减计数） */
+  clearTypes?: Record<string, number>;
 }
 
 const KEY = 'diedaily-progress-v1';
@@ -51,7 +53,10 @@ export function recordClear(
   if (manual) return null;
   const data = load();
   const cur = data.levels[String(levelIndex)];
+  // spread 保留埋点字段（attempts/deathsByReason）：通关覆写不得清零图鉴/退出原因分析
+  // 累计（P2-10 审查实锤——死与通关是同关标准先后序列，覆写丢字段=已解锁卡锁回）
   const rec: LevelRecord = {
+    ...cur,
     cleared: true,
     bestDeaths: Math.min(cur?.bestDeaths ?? Infinity, deaths),
     bestTime: Math.min(cur?.bestTime ?? Infinity, time),
@@ -86,6 +91,17 @@ export function recordDeath(levelIndex: number, reason: string, manual = false):
   const dbr = { ...cur?.deathsByReason };
   dbr[reason] = (dbr[reason] ?? 0) + 1;
   data.levels[String(levelIndex)] = { ...cur, deathsByReason: dbr };
+  save(data);
+}
+
+/** 埋点：惊险通关类型命中累加（cleared 分支调用，一照可命中多类）。 */
+export function recordClearTypes(levelIndex: number, types: string[], manual = false): void {
+  if (manual || types.length === 0) return;
+  const data = load();
+  const cur = data.levels[String(levelIndex)];
+  const ct = { ...cur?.clearTypes };
+  for (const t of types) ct[t] = (ct[t] ?? 0) + 1;
+  data.levels[String(levelIndex)] = { ...cur, clearTypes: ct };
   save(data);
 }
 

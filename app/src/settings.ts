@@ -12,6 +12,15 @@ import {
   dexComplete,
   hasDexData,
 } from './dex';
+import {
+  CLEAR_TYPES,
+  CLEAR_LOCKED_HINT,
+  CLEAR_THRESHOLD,
+  collectClearTypes,
+  clearDexComplete,
+  hasCleardexData,
+} from './cleardex';
+import { deathShots, clearShots } from './shots';
 
 const STORE_KEY = 'diedaily-audio-prefs';
 
@@ -35,6 +44,277 @@ function savePrefs(p: Prefs) {
 
 const UI_FONT = 'ui-monospace, Menlo, monospace';
 
+/** 行标签左侧小图标（feather 风线性，与齿轮/定格卡按钮同系，2026-11-13 用户反馈） */
+const ROW_ICONS: Record<string, string> = {
+  bgm: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  engine: '<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>',
+  sfx: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',
+  shake: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  progress: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  dex: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>',
+  level: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>',
+};
+
+function rowIcon(key: string): Node {
+  const s = document.createElement('span');
+  const body = ROW_ICONS[key] ?? '';
+  s.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  s.style.cssText = 'display:inline-flex;vertical-align:-2px;margin-right:6px;';
+  return s;
+}
+
+/** 图鉴槽位（渲染层中性视图：死亡图鉴/通关图鉴共用一套浮层工厂） */
+interface GalleryShot {
+  img: string;
+  cap: string; // 相册 caption（死亡=LV·速度；通关=LV·速度，同一口径）
+}
+interface GallerySlot {
+  key: string; // data-reason 定位
+  count: number; // 历史累计（埋点口径，cap 踢图不减）
+  threshold: number;
+  unlocked: boolean;
+  cover: { img: string; speed: number } | null; // 封面照（无照片回退 SVG——旧档兼容）
+  iconSvg: string; // 解锁态线稿
+  silSvg: string; // 锁定态实心剪影
+  name: string;
+  quip: string;
+  lockedHint: string;
+  shots(): GalleryShot[];
+}
+interface GalleryCfg {
+  id: string; // data- 定位前缀：data-<id> / data-<id>-album / data-<id>-entry …（dex/cleardex）
+  iconKey: string; // 面板行 icon
+  label: string; // 面板行 label
+  title: string; // 浮层标题
+  badge(): { text: string; done: boolean };
+  slots(): GallerySlot[];
+  emptyHint: string; // 空相册文案
+  hasData(): boolean; // 入口显隐（无埋点数据不空跑）
+}
+
+/**
+ * 图鉴浮层工厂（2026-11-13 通关图鉴引入时抽公共件）：图鉴总览层（z-30，槽位卡网格）
+ * + 相册二级层（z-31，全部照片）。相册比图鉴大（看照片是主场景，2026-11-13 真机反馈）；
+ * 相册网格 auto-fit 自适应（单张占满整行——固定 2 列时右边全空的真机反馈）。
+ */
+function mountGallery(
+  host: HTMLElement,
+  panel: HTMLElement,
+  collapse: () => void,
+  cfg: GalleryCfg,
+): { row: HTMLDivElement; open(): void; close(): void } {
+  const F = UI_FONT;
+
+  // 图鉴总览层
+  const layer = document.createElement('div');
+  layer.dataset[cfg.id] = '1'; // 验收脚本定位用
+  layer.style.cssText =
+    'position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
+  const card = document.createElement('div');
+  card.style.cssText =
+    'background:#fff;border:3px solid #111;border-radius:14px;padding:16px;width:calc(100vw - 48px);' +
+    'max-width:420px;max-height:80vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.3);';
+  layer.appendChild(card);
+  layer.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (e.target === layer) close(); // 点遮罩空白关，点卡内不关
+  });
+  host.appendChild(layer);
+
+  // 相册二级层（z-31 叠图鉴之上）
+  const albumLayer = document.createElement('div');
+  albumLayer.dataset[`${cfg.id}Album`] = '1'; // 验收脚本定位用
+  albumLayer.style.cssText =
+    'position:fixed;inset:0;z-index:31;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
+  const albumCard = document.createElement('div');
+  albumCard.style.cssText =
+    'background:#fff;border:3px solid #111;border-radius:14px;padding:16px;width:calc(100vw - 48px);' +
+    'max-width:min(92vw, 680px);max-height:80vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.3);'; // 相册比图鉴(420)大：看照片是主场景（2026-11-13 真机反馈「两个对话框宽度一样很奇怪」）
+  albumLayer.appendChild(albumCard);
+  albumLayer.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (e.target === albumLayer) albumLayer.style.display = 'none';
+  });
+  host.appendChild(albumLayer);
+
+  const close = () => {
+    layer.style.display = 'none';
+    albumLayer.style.display = 'none'; // 图鉴关相册跟着关（相册只在图鉴之上打开）
+  };
+
+  const closeBtn = (dataKey?: string) => {
+    const c = document.createElement('div');
+    c.textContent = '×';
+    c.title = 'Close';
+    if (dataKey) c.dataset[dataKey] = '1'; // 验收定位用
+    c.style.cssText =
+      `font:700 16px/1 ${F};color:#111;width:24px;height:24px;border:2px solid #111;border-radius:7px;` +
+      'cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;flex:none;';
+    return c;
+  };
+
+  const openAlbum = (slot: GallerySlot) => {
+    const shots = slot.shots();
+    albumCard.innerHTML = '';
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+    const title = document.createElement('span');
+    title.textContent = `${slot.key.toUpperCase()} · ${shots.length} PHOTOS`;
+    title.style.cssText = `font:700 13px/1 ${F};color:#111;letter-spacing:1px;`;
+    const c = closeBtn(`${cfg.id}AlbumClose`);
+    c.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      albumLayer.style.display = 'none';
+    });
+    head.appendChild(title);
+    head.appendChild(c);
+    albumCard.appendChild(head);
+    if (shots.length === 0) {
+      // 空相册：解锁来自旧档计数（截图功能上线前），还没存过照片
+      const empty = document.createElement('div');
+      empty.textContent = cfg.emptyHint;
+      empty.style.cssText = `font:700 11px/1 ${F};color:#8a8a8a;letter-spacing:1px;text-align:center;padding:30px 0;`;
+      albumCard.appendChild(empty);
+      albumLayer.style.display = 'flex';
+      return;
+    }
+    const grid = document.createElement('div');
+    // auto-fit 自适应：1 张占满整行（固定 2 列时单张右半全空——2026-11-13 真机反馈），多张自动排
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:8px;';
+    for (const s of shots) {
+      const cell = document.createElement('div');
+      cell.dataset.shot = '1'; // 验收脚本数缩略图用
+      cell.style.cssText = 'border:2px solid #111;border-radius:8px;overflow:hidden;';
+      const im = document.createElement('img');
+      im.src = s.img;
+      im.alt = `${slot.name} photo`;
+      im.style.cssText = 'display:block;width:100%;aspect-ratio:16/10;object-fit:cover;';
+      const cap = document.createElement('div');
+      cap.textContent = s.cap;
+      cap.style.cssText = `font:700 9px/1 ${F};color:#555;letter-spacing:0.5px;padding:5px 6px;border-top:2px solid #111;`;
+      cell.appendChild(im);
+      cell.appendChild(cap);
+      grid.appendChild(cell);
+    }
+    albumCard.appendChild(grid);
+    albumLayer.style.display = 'flex';
+  };
+
+  const render = () => {
+    const b = cfg.badge();
+    card.innerHTML = '';
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+    const title = document.createElement('span');
+    title.textContent = cfg.title;
+    title.style.cssText = `font:700 15px/1 ${F};color:#111;letter-spacing:1px;`;
+    const badge = document.createElement('span');
+    if (b.done) {
+      badge.textContent = b.text;
+      badge.style.cssText = `font:700 10px/1 ${F};color:#fff;background:#111;border-radius:7px;padding:5px 8px;letter-spacing:0.5px;`;
+    } else {
+      badge.textContent = b.text;
+      badge.style.cssText = `font:700 10px/1 ${F};color:#8a8a8a;border:2px solid #111;border-radius:7px;padding:3px 8px;letter-spacing:0.5px;`;
+    }
+    const c = closeBtn();
+    c.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      close();
+    });
+    head.appendChild(title);
+    head.appendChild(badge);
+    head.appendChild(c);
+    card.appendChild(head);
+
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;';
+    for (const s of cfg.slots()) {
+      const cell = document.createElement('div');
+      cell.dataset.reason = s.key; // 验收脚本定位用
+      cell.style.cssText = `border:2px solid #111;border-radius:10px;padding:10px;background:${s.unlocked ? '#fff' : '#f0f0f0'};`;
+      if (s.cover) {
+        // 解锁=定格照主视觉（照片即收藏奖励，SVG 线稿退回旧档回退位——2026-11-13 用户反馈「应展示最酷的 OVER 图」）
+        const im = document.createElement('img');
+        im.dataset.cover = '1'; // 验收脚本定位用
+        im.src = s.cover.img;
+        im.alt = s.name;
+        // 负 margin 满宽溢出 padding 区：照片贴卡沿，上圆角与卡同弧
+        im.style.cssText =
+          'display:block;width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;' +
+          'object-fit:cover;border-radius:8px 8px 0 0;border-bottom:2px solid #111;';
+        const best = document.createElement('div');
+        best.textContent = '★ BEST';
+        best.style.cssText = `font:700 9px/1 ${F};color:#fff;background:#111;border-radius:6px;padding:3px 6px;letter-spacing:0.5px;display:inline-block;margin-bottom:5px;`;
+        cell.appendChild(im);
+        cell.appendChild(best);
+      } else {
+        const icon = document.createElement('div');
+        // 解锁=线稿；锁定=实心剪影（黑影「待揭开」语义，比淡化线稿更有收集钩子感，2026-11-13 用户裁决）
+        icon.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s.unlocked ? s.iconSvg : s.silSvg}</svg>`;
+        icon.style.cssText = `opacity:${s.unlocked ? 1 : 0.55};margin-bottom:6px;`;
+        cell.appendChild(icon);
+      }
+      const name = document.createElement('div');
+      name.dataset.f = 'name'; // 验收定位：照片卡 children 顺序与 SVG 卡不同，按属性读不按索引
+      name.textContent = s.unlocked ? s.name : '???';
+      name.style.cssText = `font:700 13px/1 ${F};color:${s.unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;margin-bottom:5px;`;
+      const quip = document.createElement('div');
+      quip.dataset.f = 'quip';
+      quip.textContent = s.unlocked ? s.quip : s.lockedHint;
+      quip.style.cssText = `font:700 10px/1.5 ${F};color:${s.unlocked ? '#555' : '#b0b0b0'};letter-spacing:0.3px;margin-bottom:6px;min-height:30px;`;
+      const num = document.createElement('div');
+      num.dataset.f = 'num';
+      num.textContent = s.unlocked ? `×${s.count}` : `${s.count}/${s.threshold}`;
+      num.style.cssText = `font:700 11px/1 ${F};color:${s.unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;`;
+      cell.appendChild(name);
+      cell.appendChild(quip);
+      cell.appendChild(num);
+      if (s.unlocked) {
+        // 解锁卡可点进相册（锁定卡不可点——先攒满再说）
+        cell.title = 'OPEN ALBUM';
+        cell.style.cursor = 'pointer';
+        cell.addEventListener('pointerdown', (ev) => {
+          ev.stopPropagation();
+          openAlbum(s);
+        });
+      }
+      grid.appendChild(cell);
+    }
+    card.appendChild(grid);
+  };
+
+  // 面板入口行：无埋点数据先藏（不空跑）；齿轮 open 时重判（数据会话内增长）
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
+  row.style.display = cfg.hasData() ? 'flex' : 'none';
+  const name = document.createElement('span');
+  name.appendChild(rowIcon(cfg.iconKey));
+  name.appendChild(document.createTextNode(cfg.label));
+  name.style.cssText = `font:700 13px/1 ${F};color:#111;letter-spacing:1px;`;
+  const btn = document.createElement('div');
+  btn.dataset[`${cfg.id}Entry`] = '1'; // 验收脚本定位用
+  btn.style.cssText =
+    `font:700 12px/1 ${F};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;` +
+    'user-select:none;min-width:44px;text-align:center;background:#fff;color:#111;';
+  btn.textContent = 'OPEN';
+  const open = () => {
+    render(); // 每次打开重算：数据新鲜
+    collapse(); // 面板收起，浮层接管舞台
+    layer.style.display = 'flex';
+  };
+  btn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    open();
+  });
+  row.appendChild(name);
+  row.appendChild(btn);
+  panel.appendChild(row);
+
+  return { row, open, close };
+}
+
 export function mountSettings(
   host: HTMLElement,
   audio: { setBgm: (v: boolean) => void; setEngineOn: (v: boolean) => void; setSfx: (v: boolean) => void },
@@ -50,7 +330,7 @@ export function mountSettings(
   gear.title = 'Settings';
   // 与顶栏 DEATHS 同一行（顶栏文字 y=10、行心 ~17.5；按钮 32px → top 2 视觉居中对齐，2026-11-08 用户反馈）
   gear.style.cssText =
-    'position:fixed;top:2px;right:10px;z-index:20;width:32px;height:32px;border:3px solid #111;border-radius:9px;' +
+    'position:fixed;top:2px;right:10px;z-index:20;width:32px;height:32px;border-radius:9px;' +
     'background:rgba(255,255,255,.92);cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;';
   gear.innerHTML =
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="#111">' +
@@ -68,7 +348,8 @@ export function mountSettings(
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
     const name = document.createElement('span');
-    name.textContent = label;
+    name.appendChild(rowIcon(key));
+    name.appendChild(document.createTextNode(label));
     name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
     const btn = document.createElement('div');
     btn.style.cssText =
@@ -115,7 +396,8 @@ export function mountSettings(
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
     const name = document.createElement('span');
-    name.textContent = 'SAVE FOLDER';
+    name.appendChild(rowIcon('folder'));
+    name.appendChild(document.createTextNode('SAVE FOLDER'));
     name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
     const btn = document.createElement('div');
     btn.style.cssText =
@@ -143,7 +425,8 @@ export function mountSettings(
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
     const name = document.createElement('span');
-    name.textContent = 'PROGRESS';
+    name.appendChild(rowIcon('progress'));
+    name.appendChild(document.createTextNode('PROGRESS'));
     name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
     const btn = document.createElement('div');
     btn.style.cssText =
@@ -167,125 +450,95 @@ export function mountSettings(
     panel.appendChild(row);
   }
 
-  // P2-10 死法图鉴：入口行只在有 P1-5 埋点数据时渲染（依赖倒置不空跑）；
-  // 点击打开图鉴浮层（z-index 高于面板），打开时收面板，每次打开重算数据
-  const dexLayer = document.createElement('div');
-  dexLayer.dataset.dex = '1'; // 验收脚本定位用
-  dexLayer.style.cssText =
-    'position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
-  const dexCard = document.createElement('div');
-  dexCard.style.cssText =
-    'background:#fff;border:3px solid #111;border-radius:14px;padding:16px;width:calc(100vw - 48px);' +
-    'max-width:420px;max-height:80vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.3);';
-  dexLayer.appendChild(dexCard);
-  dexLayer.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    if (e.target === dexLayer) closeDex(); // 点遮罩空白关，点卡内不关
-  });
-  host.appendChild(dexLayer);
-
-  const closeDex = () => {
-    dexLayer.style.display = 'none';
-  };
-
-  const renderDex = () => {
-    const totals = collectDeaths();
-    const done = dexComplete(totals);
-    dexCard.innerHTML = '';
-
-    const head = document.createElement('div');
-    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
-    const title = document.createElement('span');
-    title.textContent = 'DEATH DEX';
-    title.style.cssText = `font:700 15px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
-    const badge = document.createElement('span');
-    if (done) {
-      badge.textContent = '★ ALL DEATHS COLLECTED ★';
-      badge.style.cssText = `font:700 10px/1 ${UI_FONT};color:#fff;background:#111;border-radius:7px;padding:5px 8px;letter-spacing:0.5px;`;
-    } else {
-      const n = DEX_ENTRIES.filter((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD).length;
-      badge.textContent = `COLLECTED ${n}/${DEX_ENTRIES.length}`;
-      badge.style.cssText = `font:700 10px/1 ${UI_FONT};color:#8a8a8a;border:2px solid #111;border-radius:7px;padding:3px 8px;letter-spacing:0.5px;`;
-    }
-    const close = document.createElement('div');
-    close.textContent = '×';
-    close.title = 'Close';
-    close.style.cssText =
-      `font:700 16px/1 ${UI_FONT};color:#111;width:24px;height:24px;border:2px solid #111;border-radius:7px;` +
-      'cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;flex:none;';
-    close.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      closeDex();
-    });
-    head.appendChild(title);
-    head.appendChild(badge);
-    head.appendChild(close);
-    dexCard.appendChild(head);
-
-    const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;';
-    for (const e of DEX_ENTRIES) {
-      const count = totals[e.reason] ?? 0;
-      const unlocked = count >= DEX_THRESHOLD;
-      const card = document.createElement('div');
-      card.dataset.reason = e.reason; // 验收脚本定位用
-      card.style.cssText = `border:2px solid #111;border-radius:10px;padding:10px;background:${unlocked ? '#fff' : '#f0f0f0'};`;
-      const icon = document.createElement('div');
-      icon.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${e.icon}</svg>`;
-      icon.style.cssText = `opacity:${unlocked ? 1 : 0.3};margin-bottom:6px;`;
-      const name = document.createElement('div');
-      name.textContent = unlocked ? e.name : '???';
-      name.style.cssText = `font:700 13px/1 ${UI_FONT};color:${unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;margin-bottom:5px;`;
-      const quip = document.createElement('div');
-      quip.textContent = unlocked ? e.quip : DEX_LOCKED_HINT;
-      quip.style.cssText = `font:700 10px/1.5 ${UI_FONT};color:${unlocked ? '#555' : '#b0b0b0'};letter-spacing:0.3px;margin-bottom:6px;min-height:30px;`;
-      const num = document.createElement('div');
-      num.textContent = unlocked ? `×${count}` : `${count}/${DEX_THRESHOLD}`;
-      num.style.cssText = `font:700 11px/1 ${UI_FONT};color:${unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;`;
-      card.appendChild(icon);
-      card.appendChild(name);
-      card.appendChild(quip);
-      card.appendChild(num);
-      grid.appendChild(card);
-    }
-    dexCard.appendChild(grid);
-  };
-
-  const openDex = () => {
-    renderDex(); // 每次打开重算：死亡后数据新鲜
+  // 两套图鉴共用浮层工厂：死法图鉴（P2-10）+ 通关图鉴（cleardex）。
+  // 入口行只在有埋点数据时渲染（依赖倒置不空跑）；齿轮 open 时重判显隐（数据会话内增长）
+  const deathGallery = mountGallery(host, panel, () => {
     open = false;
-    sync(); // 面板收起，浮层接管舞台
-    dexLayer.style.display = 'flex';
-  };
+    sync();
+  }, {
+    id: 'dex',
+    iconKey: 'dex',
+    label: 'DEATHDEX',
+    title: 'DEATH DEX',
+    badge: () => {
+      const totals = collectDeaths();
+      if (dexComplete(totals)) return { text: '★ ALL DEATHS COLLECTED ★', done: true };
+      const n = DEX_ENTRIES.filter((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD).length;
+      return { text: `COLLECTED ${n}/${DEX_ENTRIES.length}`, done: false };
+    },
+    slots: () => {
+      const totals = collectDeaths();
+      return DEX_ENTRIES.map((e) => {
+        const count = totals[e.reason] ?? 0;
+        const unlocked = count >= DEX_THRESHOLD;
+        const shot = unlocked ? deathShots.best(e.reason) : null;
+        return {
+          key: e.reason,
+          count,
+          threshold: DEX_THRESHOLD,
+          unlocked,
+          cover: shot ? { img: shot.img, speed: shot.speed } : null,
+          iconSvg: e.icon,
+          silSvg: e.sil,
+          name: e.name,
+          quip: e.quip,
+          lockedHint: DEX_LOCKED_HINT,
+          shots: () => deathShots.all(e.reason).map((s) => ({ img: s.img, cap: `LV${s.level + 1} · ${s.speed.toFixed(1)} M/S` })),
+        };
+      });
+    },
+    emptyHint: 'NO PHOTOS YET — DIE AGAIN',
+    hasData: hasDexData,
+  });
+  const dexRow = deathGallery.row;
 
-  const dexRow = document.createElement('div');
-  dexRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
-  dexRow.style.display = hasDexData() ? 'flex' : 'none'; // mount 时无数据先藏（不空跑）
-  {
-    const name = document.createElement('span');
-    name.textContent = 'DEATHDEX';
-    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
-    const btn = document.createElement('div');
-    btn.dataset.dexEntry = '1'; // 验收脚本定位用
-    btn.style.cssText =
-      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;` +
-      'user-select:none;min-width:44px;text-align:center;background:#fff;color:#111;';
-    btn.textContent = 'OPEN';
-    btn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      openDex();
-    });
-    dexRow.appendChild(name);
-    dexRow.appendChild(btn);
-    panel.appendChild(dexRow);
-  }
+  const clearGallery = mountGallery(host, panel, () => {
+    open = false;
+    sync();
+  }, {
+    id: 'cleardex',
+    iconKey: 'trophy',
+    label: 'CLEARDEX',
+    title: 'CLEAR DEX',
+    badge: () => {
+      const totals = collectClearTypes();
+      if (clearDexComplete(totals)) return { text: '★ ALL FINISHES COLLECTED ★', done: true };
+      const n = CLEAR_TYPES.filter((t) => (totals[t.key] ?? 0) >= CLEAR_THRESHOLD).length;
+      return { text: `COLLECTED ${n}/${CLEAR_TYPES.length}`, done: false };
+    },
+    slots: () => {
+      const totals = collectClearTypes();
+      return CLEAR_TYPES.map((t) => {
+        const count = totals[t.key] ?? 0;
+        const unlocked = count >= CLEAR_THRESHOLD;
+        const shot = unlocked ? clearShots.best(t.key) : null;
+        return {
+          key: t.key,
+          count,
+          threshold: CLEAR_THRESHOLD,
+          unlocked,
+          cover: shot ? { img: shot.img, speed: shot.speed } : null,
+          iconSvg: t.icon,
+          silSvg: t.sil,
+          name: t.name,
+          quip: t.quip,
+          lockedHint: CLEAR_LOCKED_HINT,
+          shots: () => clearShots.all(t.key).map((s) => ({ img: s.img, cap: `LV${s.level + 1} · ${s.speed.toFixed(1)} M/S` })),
+        };
+      });
+    },
+    emptyHint: 'NO PHOTOS YET — FINISH WEIRD',
+    hasData: hasCleardexData,
+  });
+
 
   // 关卡下拉（原顶栏 DEBUG 列表迁入）：选择即跳关，面板收起
   if (opts?.levels?.length && opts.onLevelSelect) {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
     const name = document.createElement('span');
-    name.textContent = 'LEVEL';
+    name.appendChild(rowIcon('level'));
+    name.appendChild(document.createTextNode('LEVEL'));
     name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
     const sel = document.createElement('select');
     sel.style.cssText = `font:700 12px/1 ${UI_FONT};padding:6px 8px;border:2px solid #111;border-radius:7px;background:#fff;color:#111;cursor:pointer;max-width:120px;`;
@@ -315,7 +568,10 @@ export function mountSettings(
     open = !open;
     // 入口显隐每次打开面板重判：数据是会话内增长（真死满阈值后同会话内即可见图鉴），
     // mount 时一次性求值会让新数据永远看不见（headless 验收实锤）
-    if (open) dexRow.style.display = hasDexData() ? 'flex' : 'none';
+    if (open) {
+      dexRow.style.display = hasDexData() ? 'flex' : 'none';
+      clearGallery.row.style.display = hasCleardexData() ? 'flex' : 'none';
+    }
     sync();
   });
   // 点面板外收起（捕获阶段，避免与游戏输入互扰）
@@ -331,7 +587,10 @@ export function mountSettings(
     setVisible(visible: boolean): void {
       gear.style.display = visible ? 'flex' : 'none';
       if (!visible && open) { open = false; sync(); } // 藏齿轮时顺带收起面板
-      if (!visible) closeDex(); // 图鉴浮层同理不与定格卡同屏
+      if (!visible) {
+        deathGallery.close(); // 图鉴浮层（含相册）同理不与定格卡同屏
+        clearGallery.close();
+      }
     },
   };
 }

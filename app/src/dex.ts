@@ -4,7 +4,9 @@
  * 挫败感转收集欲：「又死了」与「又解锁一种死法」是同一次操作、情绪反向。
  * 每日关 = 普通关按日期轮换（P2-9 v1），死亡经 doDeath→recordDeath(levelIndex)
  * 同口径计入该 level，无需特殊处理。
- * 锁定态不剧透死法名（name 显示 ???）；无 P1-5 埋点数据时入口整行隐藏（依赖倒置不空跑）。
+ * 锁定态不剧透死法名（name 显示 ???，icon 显示实心剪影——形状隐约可见是收集钩子，
+ * 黑影语义「待揭开」而非淡化线稿像渲染故障，2026-11-13 用户裁决）；
+ * 无 P1-5 埋点数据时入口整行隐藏（依赖倒置不空跑）。
  */
 
 import { getAllRecords } from './progress';
@@ -15,7 +17,8 @@ export interface DexEntry {
   reason: string; // 与 doDeath 的 death.reason 枚举一致（spike/head/flip/fall）
   name: string; // 死法名（与死亡章 DEATH_COPY 同口径；锁定态不显示）
   quip: string; // 解锁后的冷幽默注释
-  icon: string; // feather 风线性 SVG（stroke 黑白，与设置面板图标同系）
+  icon: string; // 解锁态：feather 风线性 SVG（stroke 黑白）
+  sil: string; // 锁定态：实心剪影 SVG（fill 黑，同形——看得出轮廓猜不出名字）
 }
 
 export const DEX_ENTRIES: DexEntry[] = [
@@ -24,24 +27,28 @@ export const DEX_ENTRIES: DexEntry[] = [
     name: 'SPIKED',
     quip: 'FREE ACUPUNCTURE. THE NEEDLES WON.',
     icon: '<path d="M12 3 L20 21 L4 21 Z"/>',
+    sil: '<path d="M12 2 L21 22 L3 22 Z" fill="#111" stroke="none"/>',
   },
   {
     reason: 'head',
     name: 'HEAD DRAG',
     quip: 'THE GROUND WANTED A HUG. YOU OBLIGED.',
     icon: '<circle cx="12" cy="9" r="4"/><path d="M3 21h18"/>',
+    sil: '<circle cx="12" cy="9" r="5" fill="#111" stroke="none"/><rect x="3" y="19" width="18" height="3" rx="1.5" fill="#111" stroke="none"/>',
   },
   {
     reason: 'flip',
     name: 'FLIPPED OUT',
     quip: 'GREAT DISMOUNT. JUDGES GIVE IT 0.0.',
     icon: '<path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+    sil: '<path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="#111" stroke-width="4.5"/><polygon points="21,8 16,7 20,12" fill="#111" stroke="none"/>',
   },
   {
     reason: 'fall',
     name: 'FELL',
     quip: 'GRAVITY 1 — YOU 0. REMATCH TOMORROW.',
     icon: '<path d="M12 3v14"/><polyline points="6 11 12 17 18 11"/><path d="M3 21h18"/>',
+    sil: '<path d="M12 22 L4 11 H9.5 V2 H14.5 V11 H20 Z" fill="#111" stroke="none"/>',
   },
 ];
 

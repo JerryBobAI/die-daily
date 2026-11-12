@@ -27,7 +27,7 @@ export class UI {
 
   constructor() {
     this.timeText = new Text({ text: 'TIME: 0.0', style: style(15) });
-    this.timeText.position.set(14, 10);
+    this.timeText.position.set(30, 10);
     this.levelText = new Text({ text: `LEVEL 1/${LEVELS.length}`, style: style(15) });
     this.levelText.anchor.set(0.5, 0);
     this.deathsText = new Text({ text: 'DEATHS: 0', style: style(15) });
@@ -40,7 +40,8 @@ export class UI {
     const fs = W < 500 ? 12 : 15;
     for (const t of [this.timeText, this.levelText, this.deathsText]) t.style.fontSize = fs;
     this.levelText.position.set(W / 2, 10);
-    this.deathsText.position.set(W - 58, 10); // 右侧留 44px 给设置齿轮（同一行，窄屏防重叠）
+    this.timeText.position.set(30, 10); // 内收离屏边远一点（2026-11-13 真机反馈）
+    this.deathsText.position.set(W - 78, 10); // 右侧留 44px 给设置齿轮 + 内收（同一行，窄屏防重叠）
   }
 
   setTopbar(time: string, level: string, deaths: string) {
