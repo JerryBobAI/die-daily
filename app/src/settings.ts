@@ -294,17 +294,21 @@ function mountGallery(
           'display:flex;align-items:center;justify-content:center;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f7f7f7;';
         cell.appendChild(icon);
       } else {
-        // 锁定=英文大字主视觉（2026-11-13 用户三次反馈：大数字与左下 n/5 重复，hint 上移视觉区居中；
-        // 数字只在左下一处）。16/10 区与解锁卡同构等高。
+        // 锁定卡（2026-11-13 用户五次反馈定稿）：无视觉区块/无边线——灰底卡身即背景，
+        // 不再有任何顶到卡圆角弧区的子元素（此前灰底块 8px 圆角顶进卡 10px 弧线区盖住边框=缺角）。
+        // hint 大字绝对定位**整卡居中**、尽量大；该换行就换行（容器约束宽度自然折行，不挤）。
+        // 等高机理：流内保留透明 16/10 spacer（与解锁卡视觉区同盒尺寸，含 2px 透明 border）撑高，
+        // 绝对定位层不参与布局——删 spacer 或透明 border 都会让全锁定 tab 矮一截，切 tab 高度跳。
+        const spacer = document.createElement('div');
+        spacer.style.cssText =
+          'width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;border-bottom:2px solid transparent;';
+        cell.appendChild(spacer);
         const lock = document.createElement('div');
-        // 无分隔线但保留 2px 透明 border：border 在 aspect-ratio 盒外另加，三态视觉区高度一致
-        // （照片/SVG 卡 border 是实线分隔，锁定卡透明）——删净会矮 2px，切 tab 浮层高度跳
         lock.style.cssText =
-          'width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;' +
-          'display:flex;align-items:center;justify-content:center;text-align:center;padding:0 14px;border-radius:8px 8px 0 0;border-bottom:2px solid transparent;background:#f0f0f0;';
+          'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 12px;';
         const big = document.createElement('span');
         big.textContent = s.lockedHint;
-        big.style.cssText = `font:700 13px/1.5 ${F};color:#333;letter-spacing:0.5px;max-width:170px;`;
+        big.style.cssText = `font:700 16px/1.5 ${F};color:#111;letter-spacing:0.5px;`;
         lock.appendChild(big);
         cell.appendChild(lock);
       }
