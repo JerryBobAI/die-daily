@@ -54,9 +54,15 @@ app.whenReady().then(async () => {
     const argv = process.argv;
     const shotPath = readArg(argv, '--screenshot');
     const testPath = readArg(argv, '--self-test');
+    const sceneArg = readArg(argv, '--scene');
+    const hudArg = readArg(argv, '--hud');
+    const hintArg = readArg(argv, '--hint');
+    const lvlArg = readArg(argv, '--level');
+    const framesArg = readArg(argv, '--frames');
     let q = '';
     if (testPath) q = `--self-test=${encodeURIComponent(testPath)}`;
-    else if (shotPath) q = `--screenshot=${encodeURIComponent(shotPath)}`;
+    else if (shotPath)
+      q = `--screenshot=${encodeURIComponent(shotPath)}${sceneArg ? `&scene=${encodeURIComponent(sceneArg)}` : ''}${hudArg ? `&hud=${encodeURIComponent(hudArg)}` : ''}${hintArg ? `&hint=${encodeURIComponent(hintArg)}` : ''}${lvlArg ? `&level=${encodeURIComponent(lvlArg)}` : ''}${framesArg ? `&frames=${encodeURIComponent(framesArg)}` : ''}`;
 
     const win = new BrowserWindow({
       width: 1280,

@@ -18,9 +18,9 @@
 
 > A one-screen physics moto trial where dying is the whole point.
 >
-> Ride a silhouette dirt bike through 20 handcrafted levels — throttle, lean, and try not to think about the spikes. When (not if) you crash, your stickman rider detaches and ragdolls across the screen in glorious black-and-white, the death counter ticks up, and you're back on the bike in half a second.
+> Ride a silhouette dirt bike through 30 handcrafted levels — throttle, lean, and try not to think about the spikes. When (not if) you crash, your stickman rider detaches and ragdolls across the screen in glorious black-and-white, the death counter ticks up, and you're back on the bike in half a second.
 >
-> - 20 levels: throttle tutorials → hills → gap jumps → seesaws → sky bridges → compound finales
+> - 30 levels: throttle tutorials → hills → gap jumps → seesaws → sky bridges → fake bridges & hidden platforms → compound finales
 > - Real 2D physics (wheel-joint suspension) — every crash is unique
 > - Instant retry: dying costs you nothing but your dignity
 > - DEATHS counter: your only score

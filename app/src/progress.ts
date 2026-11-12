@@ -93,3 +93,8 @@ export function recordDeath(levelIndex: number, reason: string, manual = false):
 export function exportProgress(): string {
   return JSON.stringify({ exportedAt: new Date().toISOString(), levels: load().levels }, null, 2);
 }
+
+/** 读全部关卡记录（图鉴跨关汇总用，P2-10；与 exportProgress 同一数据源保证口径一致）。 */
+export function getAllRecords(): Record<string, LevelRecord> {
+  return load().levels;
+}

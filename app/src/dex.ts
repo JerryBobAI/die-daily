@@ -1,0 +1,72 @@
+/**
+ * 死法图鉴（LEVEL_SPEC P2-10）：纯展示层，数据 = P1-5 各关 deathsByReason 跨关汇总。
+ * 单类累计达阈值（首版 5 次）解锁冷幽默注释一条，四类全收集亮徽章——
+ * 挫败感转收集欲：「又死了」与「又解锁一种死法」是同一次操作、情绪反向。
+ * 每日关 = 普通关按日期轮换（P2-9 v1），死亡经 doDeath→recordDeath(levelIndex)
+ * 同口径计入该 level，无需特殊处理。
+ * 锁定态不剧透死法名（name 显示 ???）；无 P1-5 埋点数据时入口整行隐藏（依赖倒置不空跑）。
+ */
+
+import { getAllRecords } from './progress';
+
+export const DEX_THRESHOLD = 5; // 首版解锁阈值（SPEC：单类跨关累计 5 次）
+
+export interface DexEntry {
+  reason: string; // 与 doDeath 的 death.reason 枚举一致（spike/head/flip/fall）
+  name: string; // 死法名（与死亡章 DEATH_COPY 同口径；锁定态不显示）
+  quip: string; // 解锁后的冷幽默注释
+  icon: string; // feather 风线性 SVG（stroke 黑白，与设置面板图标同系）
+}
+
+export const DEX_ENTRIES: DexEntry[] = [
+  {
+    reason: 'spike',
+    name: 'SPIKED',
+    quip: 'FREE ACUPUNCTURE. THE NEEDLES WON.',
+    icon: '<path d="M12 3 L20 21 L4 21 Z"/>',
+  },
+  {
+    reason: 'head',
+    name: 'HEAD DRAG',
+    quip: 'THE GROUND WANTED A HUG. YOU OBLIGED.',
+    icon: '<circle cx="12" cy="9" r="4"/><path d="M3 21h18"/>',
+  },
+  {
+    reason: 'flip',
+    name: 'FLIPPED OUT',
+    quip: 'GREAT DISMOUNT. JUDGES GIVE IT 0.0.',
+    icon: '<path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  },
+  {
+    reason: 'fall',
+    name: 'FELL',
+    quip: 'GRAVITY 1 — YOU 0. REMATCH TOMORROW.',
+    icon: '<path d="M12 3v14"/><polyline points="6 11 12 17 18 11"/><path d="M3 21h18"/>',
+  },
+];
+
+/** 锁定卡占位注释（不剧透死法名，只给收集指引） */
+export const DEX_LOCKED_HINT = 'KEEP DYING TO UNLOCK';
+
+/** 跨关累计各死因死亡数（每日关已按 levelIndex 同口径计入，无需特判） */
+export function collectDeaths(): Record<string, number> {
+  const totals: Record<string, number> = {};
+  const levels = getAllRecords();
+  for (const k of Object.keys(levels)) {
+    const dbr = levels[k].deathsByReason;
+    if (!dbr) continue;
+    for (const r of Object.keys(dbr)) totals[r] = (totals[r] ?? 0) + dbr[r];
+  }
+  return totals;
+}
+
+/** 是否有 P1-5 埋点数据（任一 level 真实记过死因）——决定图鉴入口显隐 */
+export function hasDexData(): boolean {
+  const levels = getAllRecords();
+  return Object.keys(levels).some((k) => levels[k].deathsByReason !== undefined);
+}
+
+/** 全收集：四类均达阈值 */
+export function dexComplete(totals: Record<string, number>): boolean {
+  return DEX_ENTRIES.every((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD);
+}

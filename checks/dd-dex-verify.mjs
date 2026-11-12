@@ -1,0 +1,200 @@
+/**
+ * P2-10 死法图鉴验收（LEVEL_SPEC P2-10 三条验收 + 全收集徽章）。
+ * 自起 dist 静态服务（随机端口），headless Chromium 真输入驱动：
+ *   A) 真死链路：?level=16 全油门真死 spike ×5 → 入口出现、spike 卡解锁、
+ *      其余卡锁定不剧透（??? + 占位注释）、图鉴计数 == localStorage 汇总
+ *   B) 全收集徽章：构造档四类各 6 → 徽章亮、四卡全解锁、计数口径再验
+ *   C) 无数据隐藏：清档 → 设置面板无 DEATHDEX 行
+ * 用法：node checks/dd-dex-verify.mjs [--keep]
+ * 前置：npm run build
+ * 依赖：playwright（本机走 annas-garden node_modules 绝对路径，同 dd-clear.mjs）
+ */
+import { chromium } from 'file:///Users/baoxiehao/Jerry/annas-garden/node_modules/playwright/index.mjs';
+import { createServer } from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join, extname } from 'node:path';
+
+const DIST = join(import.meta.dirname, '..', 'app/dist');
+const MIME = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.wasm': 'application/wasm',
+};
+
+/** 自起静态服务，返回 http server（随机端口） */
+function serve() {
+  const httpd = createServer((req, res) => {
+    const path = req.url.split('?')[0];
+    const p = join(DIST, path === '/' ? 'index.html' : path);
+    if (!p.startsWith(DIST) || !existsSync(p) || !statSync(p).isFile()) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': MIME[extname(p)] ?? 'application/octet-stream' });
+    res.end(readFileSync(p));
+  });
+  return new Promise((resolve) => httpd.listen(0, '127.0.0.1', () => resolve(httpd)));
+}
+
+const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal'] });
+// 视口必须横屏：竖屏会触发横屏守卫层（orientation.ts，z-index 60 全屏盖住齿轮）
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+
+let fails = 0;
+const ok = (name, cond) => {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`);
+  if (!cond) fails += 1;
+};
+
+/** 打开设置面板 → 点 DEATHDEX OPEN → 等浮层出现。无入口（hasDexData=false）返回 false */
+async function openDex() {
+  await page.click('div[title="Settings"]');
+  await page.waitForFunction(
+    () => document.querySelector('div[title="Settings"]')?.nextElementSibling?.style.display === 'flex',
+    null,
+    { timeout: 5000 },
+  );
+  await page.waitForTimeout(120);
+  // 入口「可见」才算有：无数据时行被 display:none 藏起，按钮 DOM 仍在（rect 全 0）
+  const has = await page.evaluate(() => {
+    const b = document.querySelector('[data-dex-entry]');
+    return !!b && b.getBoundingClientRect().width > 0;
+  });
+  if (!has) return false;
+  await page.click('[data-dex-entry]');
+  await page.waitForFunction(
+    () => document.querySelector('[data-dex]')?.style.display === 'flex',
+    null,
+    { timeout: 5000 },
+  );
+  return true;
+}
+
+/** 读图鉴浮层各卡状态（卡 children: icon/name/quip/num） */
+function readDex() {
+  return page.evaluate(() => {
+    const layer = document.querySelector('[data-dex]');
+    if (!layer || layer.style.display !== 'flex') return { open: false };
+    const badge = layer.querySelector('span[style*="border-radius"]');
+    const cards = [...layer.querySelectorAll('[data-reason]')];
+    const byReason = {};
+    for (const c of cards) {
+      byReason[c.dataset.reason] = {
+        name: c.children[1].textContent,
+        quip: c.children[2].textContent,
+        num: c.children[3].textContent,
+      };
+    }
+    return { open: true, badge: badge ? badge.textContent : '', byReason };
+  });
+}
+
+// ===================== 验收执行 =====================
+const keep = process.argv.includes('--keep');
+const httpd = await serve();
+const port = httpd.address().port;
+const base = `http://127.0.0.1:${port}/index.html`;
+const DEX_KEYS = ['spike', 'head', 'flip', 'fall'];
+
+// ---------- 场景 A：真死链路（?level=16 全油门每次死于刺，真 recordDeath） ----------
+await page.goto(`${base}?level=16`);
+await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
+await page.evaluate(() => {
+  const g = window.__dieDailyGame;
+  g.hooks.onUpdate = () => {
+    const dying = g.state !== 'playing';
+    const air = !g.play.grounded;
+    const a = (Math.atan2(Math.sin(g.play.bike.chassis.getAngle()), Math.cos(g.play.bike.chassis.getAngle())) * 180) / Math.PI;
+    // dd-clear --auto 同款策略：地面全油门，空中低头 >12° 后仰校正（L16 全油=飞越岛落远侧刺）
+    g.input.synthetic.right = !dying && !air;
+    g.input.synthetic.left = !dying && air && a < -12;
+  };
+});
+// 轮询：死亡定格即重开（死亡卡冻结态没人点会卡住），直到累计 5 死
+const t0 = Date.now();
+for (;;) {
+  const st = await page.evaluate(() => {
+    const g = window.__dieDailyGame;
+    return { deaths: g.deaths, frozen: g.state === 'dying' && g.freezePhysics };
+  });
+  if (st.deaths >= 5) break;
+  if (st.frozen) await page.evaluate(() => window.__dieDailyGame.resetLevel());
+  if (Date.now() - t0 > 120000) throw new Error('真死 5 次超时（L16 全油门策略失效？）');
+  await page.waitForTimeout(300);
+}
+await page.evaluate(() => {
+  window.__dieDailyGame.hooks.onUpdate = null; // 停全油门策略：否则 resetLevel 后车继续跑又死，死亡卡弹出藏齿轮收面板
+  window.__dieDailyGame.input.synthetic.right = false;
+});
+await page.evaluate(() => window.__dieDailyGame.resetLevel()); // 回 playing 态恢复齿轮（死亡定格卡会藏齿轮）
+await page.waitForFunction(() => window.__dieDailyGame.state === 'playing', null, { timeout: 5000 });
+await page.waitForTimeout(300);
+
+// localStorage 汇总（与 EXPORT DATA 同源同口径）
+const totals = await page.evaluate(() => {
+  const data = JSON.parse(localStorage.getItem('diedaily-progress-v1') || '{}');
+  const t = {};
+  for (const k of Object.keys(data.levels || {})) {
+    const dbr = data.levels[k].deathsByReason || {};
+    for (const r of Object.keys(dbr)) t[r] = (t[r] ?? 0) + dbr[r];
+  }
+  return t;
+});
+ok('A0 真死 spike>=5（recordDeath 真链路）', (totals.spike ?? 0) >= 5);
+
+const openedA = await openDex();
+ok('A1 有数据→入口出现、浮层打开', openedA === true);
+const dex = await readDex();
+// 每卡状态与 localStorage 汇总逐一对照（解锁=名字+×n；锁定=???+占位+n/5 不剧透）
+for (const r of DEX_KEYS) {
+  const c = dex.byReason[r];
+  const n = totals[r] ?? 0;
+  if (n >= 5) {
+    ok(`A2 ${r} 解锁卡：非???名、计数×n==localStorage`, !!c && c.name !== '???' && c.num === `×${n}`);
+  } else {
+    ok(`A2 ${r} 锁定卡：???+占位注释+n/5（不剧透）`, !!c && c.name === '???' && c.quip === 'KEEP DYING TO UNLOCK' && c.num === `${n}/5`);
+  }
+}
+await page.screenshot({ path: '/tmp/dd-dex-A.png' });
+
+// ---------- 场景 B：全收集徽章（构造档：四类各 6） ----------
+await page.evaluate(() => {
+  localStorage.setItem('diedaily-progress-v1', JSON.stringify({
+    levels: {
+      '0': {
+        cleared: true, bestDeaths: 2, bestTime: 12.3, zeroDone: false, parDone: false,
+        attempts: 24, deathsByReason: { spike: 6, head: 6, flip: 6, fall: 6 },
+      },
+    },
+  }));
+});
+await page.goto(`${base}?level=1`);
+await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
+const openedB = await openDex();
+ok('B1 构造档→入口出现、浮层打开', openedB === true);
+const dexB = await readDex();
+ok('B2 徽章亮（ALL DEATHS COLLECTED）', dexB.badge === '★ ALL DEATHS COLLECTED ★');
+ok('B3 四卡全解锁、计数×6==localStorage', DEX_KEYS.every((r) => dexB.byReason[r] && dexB.byReason[r].name !== '???' && dexB.byReason[r].num === '×6'));
+await page.screenshot({ path: '/tmp/dd-dex-B.png' });
+
+// ---------- 场景 C：无数据隐藏（清档→无 DEATHDEX 入口） ----------
+await page.evaluate(() => localStorage.clear());
+await page.goto(`${base}?level=1`);
+await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
+const openedC = await openDex();
+ok('C1 无数据→无 DEATHDEX 入口', openedC === false);
+const layerDisplay = await page.evaluate(() => document.querySelector('[data-dex]')?.style.display);
+ok('C2 图鉴浮层未被打开', layerDisplay !== 'flex');
+await page.screenshot({ path: '/tmp/dd-dex-C.png' });
+
+console.log(`\n${fails === 0 ? 'ALL PASS' : `FAIL ×${fails}`}   截图: /tmp/dd-dex-A.png /tmp/dd-dex-B.png /tmp/dd-dex-C.png`);
+if (!keep) await browser.close();
+httpd.close();
+process.exit(fails === 0 ? 0 : 1);

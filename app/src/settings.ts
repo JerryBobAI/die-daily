@@ -4,6 +4,14 @@
  */
 import { artifactDirState, prepareArtifactTarget, saveArtifact } from './savefile';
 import { exportProgress } from './progress';
+import {
+  DEX_ENTRIES,
+  DEX_LOCKED_HINT,
+  DEX_THRESHOLD,
+  collectDeaths,
+  dexComplete,
+  hasDexData,
+} from './dex';
 
 const STORE_KEY = 'diedaily-audio-prefs';
 
@@ -159,6 +167,119 @@ export function mountSettings(
     panel.appendChild(row);
   }
 
+  // P2-10 死法图鉴：入口行只在有 P1-5 埋点数据时渲染（依赖倒置不空跑）；
+  // 点击打开图鉴浮层（z-index 高于面板），打开时收面板，每次打开重算数据
+  const dexLayer = document.createElement('div');
+  dexLayer.dataset.dex = '1'; // 验收脚本定位用
+  dexLayer.style.cssText =
+    'position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
+  const dexCard = document.createElement('div');
+  dexCard.style.cssText =
+    'background:#fff;border:3px solid #111;border-radius:14px;padding:16px;width:calc(100vw - 48px);' +
+    'max-width:420px;max-height:80vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.3);';
+  dexLayer.appendChild(dexCard);
+  dexLayer.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (e.target === dexLayer) closeDex(); // 点遮罩空白关，点卡内不关
+  });
+  host.appendChild(dexLayer);
+
+  const closeDex = () => {
+    dexLayer.style.display = 'none';
+  };
+
+  const renderDex = () => {
+    const totals = collectDeaths();
+    const done = dexComplete(totals);
+    dexCard.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+    const title = document.createElement('span');
+    title.textContent = 'DEATH DEX';
+    title.style.cssText = `font:700 15px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
+    const badge = document.createElement('span');
+    if (done) {
+      badge.textContent = '★ ALL DEATHS COLLECTED ★';
+      badge.style.cssText = `font:700 10px/1 ${UI_FONT};color:#fff;background:#111;border-radius:7px;padding:5px 8px;letter-spacing:0.5px;`;
+    } else {
+      const n = DEX_ENTRIES.filter((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD).length;
+      badge.textContent = `COLLECTED ${n}/${DEX_ENTRIES.length}`;
+      badge.style.cssText = `font:700 10px/1 ${UI_FONT};color:#8a8a8a;border:2px solid #111;border-radius:7px;padding:3px 8px;letter-spacing:0.5px;`;
+    }
+    const close = document.createElement('div');
+    close.textContent = '×';
+    close.title = 'Close';
+    close.style.cssText =
+      `font:700 16px/1 ${UI_FONT};color:#111;width:24px;height:24px;border:2px solid #111;border-radius:7px;` +
+      'cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;flex:none;';
+    close.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      closeDex();
+    });
+    head.appendChild(title);
+    head.appendChild(badge);
+    head.appendChild(close);
+    dexCard.appendChild(head);
+
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;';
+    for (const e of DEX_ENTRIES) {
+      const count = totals[e.reason] ?? 0;
+      const unlocked = count >= DEX_THRESHOLD;
+      const card = document.createElement('div');
+      card.dataset.reason = e.reason; // 验收脚本定位用
+      card.style.cssText = `border:2px solid #111;border-radius:10px;padding:10px;background:${unlocked ? '#fff' : '#f0f0f0'};`;
+      const icon = document.createElement('div');
+      icon.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${e.icon}</svg>`;
+      icon.style.cssText = `opacity:${unlocked ? 1 : 0.3};margin-bottom:6px;`;
+      const name = document.createElement('div');
+      name.textContent = unlocked ? e.name : '???';
+      name.style.cssText = `font:700 13px/1 ${UI_FONT};color:${unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;margin-bottom:5px;`;
+      const quip = document.createElement('div');
+      quip.textContent = unlocked ? e.quip : DEX_LOCKED_HINT;
+      quip.style.cssText = `font:700 10px/1.5 ${UI_FONT};color:${unlocked ? '#555' : '#b0b0b0'};letter-spacing:0.3px;margin-bottom:6px;min-height:30px;`;
+      const num = document.createElement('div');
+      num.textContent = unlocked ? `×${count}` : `${count}/${DEX_THRESHOLD}`;
+      num.style.cssText = `font:700 11px/1 ${UI_FONT};color:${unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;`;
+      card.appendChild(icon);
+      card.appendChild(name);
+      card.appendChild(quip);
+      card.appendChild(num);
+      grid.appendChild(card);
+    }
+    dexCard.appendChild(grid);
+  };
+
+  const openDex = () => {
+    renderDex(); // 每次打开重算：死亡后数据新鲜
+    open = false;
+    sync(); // 面板收起，浮层接管舞台
+    dexLayer.style.display = 'flex';
+  };
+
+  const dexRow = document.createElement('div');
+  dexRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
+  dexRow.style.display = hasDexData() ? 'flex' : 'none'; // mount 时无数据先藏（不空跑）
+  {
+    const name = document.createElement('span');
+    name.textContent = 'DEATHDEX';
+    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
+    const btn = document.createElement('div');
+    btn.dataset.dexEntry = '1'; // 验收脚本定位用
+    btn.style.cssText =
+      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;` +
+      'user-select:none;min-width:44px;text-align:center;background:#fff;color:#111;';
+    btn.textContent = 'OPEN';
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      openDex();
+    });
+    dexRow.appendChild(name);
+    dexRow.appendChild(btn);
+    panel.appendChild(dexRow);
+  }
+
   // 关卡下拉（原顶栏 DEBUG 列表迁入）：选择即跳关，面板收起
   if (opts?.levels?.length && opts.onLevelSelect) {
     const row = document.createElement('div');
@@ -192,6 +313,9 @@ export function mountSettings(
   gear.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     open = !open;
+    // 入口显隐每次打开面板重判：数据是会话内增长（真死满阈值后同会话内即可见图鉴），
+    // mount 时一次性求值会让新数据永远看不见（headless 验收实锤）
+    if (open) dexRow.style.display = hasDexData() ? 'flex' : 'none';
     sync();
   });
   // 点面板外收起（捕获阶段，避免与游戏输入互扰）
@@ -207,6 +331,7 @@ export function mountSettings(
     setVisible(visible: boolean): void {
       gear.style.display = visible ? 'flex' : 'none';
       if (!visible && open) { open = false; sync(); } // 藏齿轮时顺带收起面板
+      if (!visible) closeDex(); // 图鉴浮层同理不与定格卡同屏
     },
   };
 }
