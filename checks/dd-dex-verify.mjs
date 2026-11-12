@@ -5,6 +5,8 @@
  *      其余卡锁定不剧透（??? + 占位注释）、图鉴计数 == localStorage 汇总
  *   B) 全收集徽章：构造档四类各 6 → 徽章亮、四卡全解锁、计数口径再验
  *   C) 无数据隐藏：清档 → 设置面板无 DEATHDEX 行
+ *   D) 照片化：真死 ×5 落库压缩照 → 解锁卡 OVER 封面照、锁定卡不剧透、
+ *      点解锁卡进相册（缩略图数==localStorage）、关相册回图鉴
  * 用法：node checks/dd-dex-verify.mjs [--keep]
  * 前置：npm run build
  * 依赖：playwright（本机走 annas-garden node_modules 绝对路径，同 dd-clear.mjs）
@@ -77,7 +79,7 @@ async function openDex() {
   return true;
 }
 
-/** 读图鉴浮层各卡状态（卡 children: icon/name/quip/num） */
+/** 读图鉴浮层各卡状态（照片卡/SVG 卡 children 顺序不同，按 data-f 属性读） */
 function readDex() {
   return page.evaluate(() => {
     const layer = document.querySelector('[data-dex]');
@@ -87,9 +89,10 @@ function readDex() {
     const byReason = {};
     for (const c of cards) {
       byReason[c.dataset.reason] = {
-        name: c.children[1].textContent,
-        quip: c.children[2].textContent,
-        num: c.children[3].textContent,
+        name: c.querySelector('[data-f="name"]')?.textContent ?? '',
+        quip: c.querySelector('[data-f="quip"]')?.textContent ?? '',
+        num: c.querySelector('[data-f="num"]')?.textContent ?? '',
+        hasCover: c.querySelector('img[data-cover]') !== null, // 照片封面（解锁+有存照才有）
       };
     }
     return { open: true, badge: badge ? badge.textContent : '', byReason };
@@ -133,21 +136,46 @@ await page.evaluate(() => {
   window.__dieDailyGame.hooks.onUpdate = null; // 停全油门策略：否则 resetLevel 后车继续跑又死，死亡卡弹出藏齿轮收面板
   window.__dieDailyGame.input.synthetic.right = false;
 });
+// ---- 通关序列（审查盲区补验）：死满 5 次 → 通关 L16（dd-clear --release 同款松油正解）
+// → recordClear 覆写记录后 deathsByReason 必须保留（否则图鉴累计清零、已解锁卡锁回） ----
+await page.evaluate(() => {
+  const g = window.__dieDailyGame;
+  g.hooks.onUpdate = () => {
+    const dying = g.state !== 'playing';
+    g.input.synthetic.right = !dying && g.play.snapshot().x < 36.5; // 悬崖前松油滑行坠岛触旗
+    g.input.synthetic.left = false;
+  };
+});
+const tClear = Date.now();
+for (;;) {
+  const st = await page.evaluate(() => {
+    const g = window.__dieDailyGame;
+    return { state: g.state, frozen: g.state === 'dying' && g.freezePhysics };
+  });
+  if (st.state === 'summary') break;
+  if (st.frozen) await page.evaluate(() => window.__dieDailyGame.resetLevel());
+  if (Date.now() - tClear > 90000) throw new Error('L16 松油通关超时');
+  await page.waitForTimeout(300);
+}
 await page.evaluate(() => window.__dieDailyGame.resetLevel()); // 回 playing 态恢复齿轮（死亡定格卡会藏齿轮）
 await page.waitForFunction(() => window.__dieDailyGame.state === 'playing', null, { timeout: 5000 });
 await page.waitForTimeout(300);
 
-// localStorage 汇总（与 EXPORT DATA 同源同口径）
+// localStorage 汇总（与 EXPORT DATA 同源同口径）——通关序列之后读取
 const totals = await page.evaluate(() => {
   const data = JSON.parse(localStorage.getItem('diedaily-progress-v1') || '{}');
   const t = {};
+  let attempts = 0;
   for (const k of Object.keys(data.levels || {})) {
     const dbr = data.levels[k].deathsByReason || {};
     for (const r of Object.keys(dbr)) t[r] = (t[r] ?? 0) + dbr[r];
+    attempts += data.levels[k].attempts ?? 0;
   }
-  return t;
+  return { deaths: t, attempts };
 });
-ok('A0 真死 spike>=5（recordDeath 真链路）', (totals.spike ?? 0) >= 5);
+const dtot = totals.deaths;
+ok('A0 真死 spike>=5 且通关后保留（recordClear 覆写不清零）', (dtot.spike ?? 0) >= 5);
+ok('A0b 通关后 attempts 保留（P1-5 埋点不被覆写清零）', totals.attempts >= 5);
 
 const openedA = await openDex();
 ok('A1 有数据→入口出现、浮层打开', openedA === true);
@@ -155,7 +183,7 @@ const dex = await readDex();
 // 每卡状态与 localStorage 汇总逐一对照（解锁=名字+×n；锁定=???+占位+n/5 不剧透）
 for (const r of DEX_KEYS) {
   const c = dex.byReason[r];
-  const n = totals[r] ?? 0;
+  const n = dtot[r] ?? 0;
   if (n >= 5) {
     ok(`A2 ${r} 解锁卡：非???名、计数×n==localStorage`, !!c && c.name !== '???' && c.num === `×${n}`);
   } else {
@@ -163,6 +191,37 @@ for (const r of DEX_KEYS) {
   }
 }
 await page.screenshot({ path: '/tmp/dd-dex-A.png' });
+
+// ---------- 场景 D：图鉴照片化（封面照 = 最酷 OVER 图；相册二级页 = 点进去看所有图） ----------
+// 场景 A 已真死 spike ×5（非 manual），压缩落库是异步 fire-and-forget——先等 shots 落齐
+await page.waitForFunction(
+  () => (JSON.parse(localStorage.getItem('diedaily-shots-v1') || '{}').spike || []).length >= 5,
+  null,
+  { timeout: 10000 },
+).catch(() => {});
+const spikeCover = dex.byReason.spike?.hasCover === true;
+ok('D1 spike 解锁卡照片封面（img[data-cover]）', spikeCover);
+ok('D1b 锁定卡不出现照片封面（不剧透）', DEX_KEYS.filter((r) => (dtot[r] ?? 0) < 5).every((r) => dex.byReason[r]?.hasCover === false));
+await page.screenshot({ path: '/tmp/dd-dex-A-photo.png' });
+await page.click('[data-reason="spike"]');
+await page.waitForFunction(
+  () => document.querySelector('[data-dex-album]')?.style.display === 'flex',
+  null,
+  { timeout: 3000 },
+).catch(() => {});
+const albumN = await page.evaluate(() => document.querySelectorAll('[data-dex-album] [data-shot]').length);
+const storedN = await page.evaluate(
+  () => (JSON.parse(localStorage.getItem('diedaily-shots-v1') || '{}').spike || []).length,
+);
+ok('D2 点解锁卡→相册浮层打开', albumN > 0);
+ok('D3 相册缩略图数==localStorage 照片数', albumN === storedN && albumN >= 5);
+await page.screenshot({ path: '/tmp/dd-dex-album.png' });
+await page.click('[data-dex-album-close]');
+const albumClosed = await page.evaluate(
+  () => document.querySelector('[data-dex-album]')?.style.display === 'none'
+    && document.querySelector('[data-dex]')?.style.display === 'flex',
+);
+ok('D4 关相册回图鉴（图鉴保持打开）', albumClosed);
 
 // ---------- 场景 B：全收集徽章（构造档：四类各 6） ----------
 await page.evaluate(() => {
@@ -194,7 +253,7 @@ const layerDisplay = await page.evaluate(() => document.querySelector('[data-dex
 ok('C2 图鉴浮层未被打开', layerDisplay !== 'flex');
 await page.screenshot({ path: '/tmp/dd-dex-C.png' });
 
-console.log(`\n${fails === 0 ? 'ALL PASS' : `FAIL ×${fails}`}   截图: /tmp/dd-dex-A.png /tmp/dd-dex-B.png /tmp/dd-dex-C.png`);
+console.log(`\n${fails === 0 ? 'ALL PASS' : `FAIL ×${fails}`}   截图: /tmp/dd-dex-A.png /tmp/dd-dex-A-photo.png /tmp/dd-dex-album.png /tmp/dd-dex-B.png /tmp/dd-dex-C.png`);
 if (!keep) await browser.close();
 httpd.close();
 process.exit(fails === 0 ? 0 : 1);

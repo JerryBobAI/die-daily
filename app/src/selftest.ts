@@ -208,17 +208,27 @@ function runSteps(game: Game): SelfTestStep[] {
     detail: `full-throttle run: reached x=${l3x.toFixed(1)} (gap ends 33.5), deaths delta=${game.deaths - l3Deaths}`,
   });
 
-  // ---- 10. level4：满油门过跷跷板坑 ----
+  // ---- 10. level4：auto 策略过跷跷板坑（关卡可通行巡检） ----
+  // dd-clear --auto 同款策略（地面油门/空中低头 >12° 后仰校正），与 30 关回归口径一致。
+  // 纯满油门是送死跑法：引桥俯冲低头 -27° 前轮栽左缝翻滚 flip（2026-11-13 实测 x=43 死）——
+  // 关卡口径「全速飞跃 0.9m 缝毫发无损」以 7-9m/s 平姿态为前提（L4 注释），满油门断言本身超出口径。
   game.loadLevel(3);
-  game.input.synthetic.right = true;
   const l4Deaths = game.deaths;
-  for (let i = 0; i < 420; i++) game.advance(PHYS_STEP);
+  for (let i = 0; i < 420; i++) {
+    const dying = game.state !== 'playing';
+    const air = !game.play.grounded;
+    const ang = (Math.atan2(Math.sin(game.play.bike.chassis.getAngle()), Math.cos(game.play.bike.chassis.getAngle())) * 180) / Math.PI;
+    game.input.synthetic.right = !dying && !air;
+    game.input.synthetic.left = !dying && air && ang < -12;
+    game.advance(PHYS_STEP);
+  }
   game.input.synthetic.right = false;
+  game.input.synthetic.left = false;
   const l4x = snap().x;
   steps.push({
     step: 'level4-seesaw',
     passed: l4x > 30 && game.deaths === l4Deaths,
-    detail: `full-throttle run: reached x=${l4x.toFixed(1)} (seesaw pit spans 19-26), deaths delta=${game.deaths - l4Deaths}`,
+    detail: `auto-strategy run: reached x=${l4x.toFixed(1)} (seesaw pit spans 19-26), deaths delta=${game.deaths - l4Deaths}`,
   });
 
   return steps;

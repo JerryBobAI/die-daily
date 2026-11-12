@@ -13,7 +13,9 @@ import { UI } from './ui';
 import { Input } from './input';
 import { GameAudio } from './audio';
 import { mountSettings } from './settings';
-import { recordClear, recordAttempt, recordDeath, type LevelRecord } from './progress';
+import { recordClear, recordAttempt, recordDeath, recordClearTypes, type LevelRecord } from './progress';
+import { deathShots, clearShots } from './shots';
+import { judgeClearTypes } from './cleardex';
 import { mountOrientationGuard } from './orientation';
 import { Recorder } from './recorder';
 import { GifBuffer } from './gifbuffer';
@@ -41,6 +43,11 @@ export class Game {
   lastDeath: { reason: string; point: { x: number; y: number } } | null = null;
   /** 惨死瞬间截图（dataURL）；W4 回放分享复用 */
   deathShot: string | null = null;
+  /** 死亡瞬间车速 m/s（图鉴照片「最酷」封面排序代理，doDeath 时读真实撞击速度） */
+  deathSpeed = 0;
+  /** 通关图鉴（cleardex）：碰旗瞬间命中的惊险类型与车速（captureClearShot 落库用） */
+  clearHitTypes: string[] = [];
+  clearSpeed = 0;
   /** 通关瞬间截图（碰旗定格画面）：结算卡嵌这个而非死亡照——分享物是成功瞬间（2026-11-08 用户裁决） */
   clearShot: string | null = null;
   private deathShotAt = C.DEATH_SHOT_SPIKE;
@@ -362,6 +369,18 @@ export class Game {
         else if (this.play.consumeClear()) {
           this.state = 'cleared';
           this.timer = 0;
+          // 通关图鉴（cleardex）：碰旗瞬间车体姿态判定惊险类型（此刻物理未冻结，读即真实姿态；
+          // 相对旗点高度——旗在坡上时 height 依然正确）
+          const cs = this.play.snapshot();
+          const normA = Math.atan2(Math.sin(cs.angle), Math.cos(cs.angle));
+          this.clearSpeed = Math.hypot(cs.vx, cs.vy);
+          this.clearHitTypes = judgeClearTypes({
+            air: !this.play.grounded,
+            height: cs.y - LEVELS[this.levelIndex].flag.y,
+            angle: (normA * 180) / Math.PI,
+            speed: this.clearSpeed,
+          });
+          recordClearTypes(this.levelIndex, this.clearHitTypes, this.manual);
           this.audio.engineOff(); // 通关熄火：引擎常驻链没人推会停在最后音量呜呜不停（2026-11-08 用户反馈）
           this.audio.clearJingle();
           // 进度结算（LEVEL_SPEC P0-2）：三目标各按各自口径落档，manual 模式内部跳过
@@ -422,6 +441,9 @@ export class Game {
   private doDeath(d: { reason: string; point: { x: number; y: number } }) {
     this.deaths += 1;
     recordDeath(this.levelIndex, d.reason, this.manual); // P1-5 埋点：死因分布（退出原因分析）
+    // 死亡车速留档（图鉴照片「最酷」封面排序代理，P2-10 照片化）：此刻物理未冻结，读即真实撞击速度
+    const v = this.play.snapshot();
+    this.deathSpeed = Math.hypot(v.vx, v.vy);
     this.play.spawnRagdoll();
     this.riderGone = true;
     this.fx.burst(d.point.x, d.point.y);
@@ -469,6 +491,8 @@ export class Game {
       this.app.renderer.render(this.app.stage);
       this.applyCamera(); // 抓完恢复常规构图（dying 帧循环继续用）
       this.deathShot = (this.app.canvas as HTMLCanvasElement).toDataURL('image/png');
+      // 图鉴照片落库（压缩异步 fire-and-forget；manual 脚本跑数不污染收藏）
+      deathShots.save(this.deathShot, this.lastDeath?.reason ?? 'fall', this.deathSpeed, this.levelIndex, this.manual);
       this.ensureDeathCard();
       this.audio.shutter(); // 定格卡弹出=拍照瞬间（crash 已在死亡瞬间响过，先 OVER 后快门；与通关卡同口径，2026-11-12 用户反馈）
       this.deathCardImg!.src = this.deathShot;
@@ -531,10 +555,32 @@ export class Game {
       this.applyCamera(zoom);
       this.app.renderer.render(this.app.stage);
       this.applyCamera();
-      return (this.app.canvas as HTMLCanvasElement).toDataURL('image/png');
+      const shot = (this.app.canvas as HTMLCanvasElement).toDataURL('image/png');
+      // 通关图鉴照片落库：命中几类进几册（判定可叠加；manual 脚本跑数不污染收藏）
+      for (const t of this.clearHitTypes) {
+        clearShots.save(shot, t, this.clearSpeed, this.levelIndex, this.manual);
+      }
+      return shot;
     } catch {
       return null;
     }
+  }
+
+  /** 定格卡照片贴图布局：wrap 提供可用区，JS 把 img 尺寸精确定到照片比例（=抓帧 canvas=窗口比例），
+   *  零 contain 留白——白竖条三连反馈（2026-11-12/13）：纯白底生硬、透明融合真机仍有色差，
+   *  只有黑框紧贴照片边缘才彻底无缝。resize 时重排（死亡卡开着旋转屏）。 */
+  private mountCardPhoto(wrap: HTMLDivElement, img: HTMLImageElement): void {
+    const fit = () => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const r = wrap.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const w = Math.min(r.width, r.height * (img.naturalWidth / img.naturalHeight));
+      img.style.width = `${Math.round(w)}px`;
+      img.style.height = `${Math.round(w / (img.naturalWidth / img.naturalHeight))}px`;
+    };
+    img.addEventListener('load', fit); // 每次死亡/通关换新 dataURL 必触发
+    window.addEventListener('resize', fit);
+    if (img.complete) fit();
   }
 
   /** 通关大图卡（OVER 卡同构）：全屏通关照为主体 + DEATHS/TIME 信息 + SAVE VIDEO / NEXT LEVEL。
@@ -549,10 +595,14 @@ export class Game {
       'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;' +
       'padding:14px 0 calc(env(safe-area-inset-bottom, 0px) + 10px);';
     // LEVEL CLEAR 标题退役：画面里已有 CLEAR 绿章斜盖（手机上两处重复，2026-11-12 用户反馈）
+    // 照片贴图布局（mountCardPhoto）：wrap=可用区，img 尺寸 JS 精确对齐照片比例，零 contain 留白
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'flex:1 1 0;min-height:0;width:min(94vw,1280px);display:flex;align-items:center;justify-content:center;';
     const img = document.createElement('img');
     img.style.cssText =
-      'flex:1 1 0;min-height:0;width:min(94vw,1280px);object-fit:contain;border:4px solid #111;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.25);cursor:pointer;background:#fff;display:block;';
+      'max-width:100%;border:4px solid #111;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.25);cursor:pointer;display:block;';
     img.title = 'Click to save win PNG';
+    this.mountCardPhoto(wrap, img);
     img.addEventListener('pointerdown', () => {
       if (!this.clearShot) return;
       void prepareArtifactTarget().then(() =>
@@ -584,7 +634,8 @@ export class Game {
     bottom.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px;';
     bottom.appendChild(hint);
     bottom.appendChild(btnRow);
-    el.appendChild(img);
+    wrap.appendChild(img);
+    el.appendChild(wrap);
     el.appendChild(bottom);
     document.body.appendChild(el);
     this.clearCard = el;
@@ -610,12 +661,15 @@ export class Game {
     el.style.cssText =
       'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;' +
       'padding:14px 0 calc(env(safe-area-inset-bottom, 0px) + 10px);';
-    // img 弹性填充(flex:1 + contain):小屏(100vh-210px 算法)会把图压得过小(2026-11-11 真机),
-    // 改为图吃掉 hint/按钮之外的全部空间,按钮天然贴底;抓帧图比例=屏比例,contain 无白边
+    // 照片贴图布局（mountCardPhoto，与通关卡同构）：wrap=可用区，img 尺寸 JS 精确对齐照片
+    // 比例，零 contain 留白；图吃掉 hint/按钮之外的全部空间，按钮天然贴底（2026-11-11 真机）
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'flex:1 1 0;min-height:0;width:min(94vw,1280px);display:flex;align-items:center;justify-content:center;';
     const img = document.createElement('img');
     img.style.cssText =
-      'flex:1 1 0;min-height:0;width:min(94vw,1280px);object-fit:contain;border:4px solid #111;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.25);cursor:pointer;background:#fff;display:block;';
+      'max-width:100%;border:4px solid #111;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.25);cursor:pointer;display:block;';
     img.title = 'Click to save crash PNG';
+    this.mountCardPhoto(wrap, img);
     img.addEventListener('pointerdown', () => {
       void prepareArtifactTarget().then(() =>
         saveArtifact(artifactName(this.levelIndex + 1, 'OVER', 'png'), img.src));
@@ -657,7 +711,8 @@ export class Game {
     btnRow.appendChild(rbtn);
     btnRow.appendChild(vbtn);
     btnRow.appendChild(gbtn);
-    el.appendChild(img);
+    wrap.appendChild(img);
+    el.appendChild(wrap);
     el.appendChild(hint);
     el.appendChild(btnRow);
     document.body.appendChild(el);
