@@ -185,9 +185,10 @@ for (const r of DEX_KEYS) {
   const c = dex.byReason[r];
   const n = dtot[r] ?? 0;
   if (n >= 5) {
-    ok(`A2 ${r} 解锁卡：非???名、计数×n==localStorage`, !!c && c.name !== '???' && c.num === `×${n}`);
+    ok(`A2 ${r} 解锁卡：非空名、计数×n==localStorage`, !!c && c.name !== '' && c.num === `×${n}`);
   } else {
-    ok(`A2 ${r} 锁定卡：???+占位注释+n/5（不剧透）`, !!c && c.name === '???' && c.quip === 'KEEP DYING TO UNLOCK' && c.num === `${n}/5`);
+    // 锁定卡 2026-11-13 用户改版：无 ??? 无剪影 icon，进度大数字+n/5+hint；名位空串
+    ok(`A2 ${r} 锁定卡：名位空、hint、n/5（不剧透）`, !!c && c.name === '' && c.quip === 'KEEP DYING TO UNLOCK' && c.num === `${n}/5`);
   }
 }
 await page.screenshot({ path: '/tmp/dd-dex-A.png' });
