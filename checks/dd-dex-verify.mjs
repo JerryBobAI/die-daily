@@ -176,6 +176,13 @@ const totals = await page.evaluate(() => {
   return { deaths: t, attempts };
 });
 const dtot = totals.deaths;
+// 解锁卡数字口径=相册照片数（里外一致，2026-11-13 用户裁决）；解锁判定仍是埋点历史
+const shotsCnt = await page.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem('diedaily-shots-v1') || '{}');
+  const t = {};
+  for (const k of Object.keys(s)) t[k] = (s[k] || []).length;
+  return t;
+});
 ok('A0 真死 spike>=5 且通关后保留（recordClear 覆写不清零）', (dtot.spike ?? 0) >= 5);
 ok('A0b 通关后 attempts 保留（P1-5 埋点不被覆写清零）', totals.attempts >= 5);
 
@@ -187,7 +194,7 @@ for (const r of DEX_KEYS) {
   const c = dex.byReason[r];
   const n = dtot[r] ?? 0;
   if (n >= 5) {
-    ok(`A2 ${r} 解锁卡：非空名、计数×n==localStorage`, !!c && c.name !== '' && c.num === `×${n}`);
+    ok(`A2 ${r} 解锁卡：非空名、数字==相册照片数（里外一致）`, !!c && c.name !== '' && c.num === `×${shotsCnt[r] ?? 0}`);
   } else {
     // 锁定卡 2026-11-13 用户三次反馈定稿：hint 大字在视觉区（不在 quip 位）、名/quip 位空、数字只在左下 n/5
     ok(`A2 ${r} 锁定卡：名/quip 位空、视觉区含 hint、n/5（不剧透）`, !!c && c.name === '' && c.quip === '' && c.full.includes('KEEP DYING TO UNLOCK') && c.num === `${n}/5`);
@@ -219,6 +226,24 @@ const storedN = await page.evaluate(
 ok('D2 点解锁卡→相册浮层打开', albumN > 0);
 ok('D3 相册缩略图数==localStorage 照片数', albumN === storedN && albumN >= 5);
 await page.screenshot({ path: '/tmp/dd-dex-album.png' });
+// D5/D6 原图查看层（相册开着时）：点缩略图 → 原图+SAVE 下载链接（2026-11-13 用户需求）
+await page.click('[data-dex-album] [data-shot]');
+await page.waitForFunction(
+  () => document.querySelector('[data-dex-viewer]')?.style.display === 'flex',
+  null,
+  { timeout: 3000 },
+).catch(() => {});
+const saveHref = await page.evaluate(
+  () => document.querySelector('[data-dex-viewer-save]')?.getAttribute('href') || '',
+);
+ok('D5 点缩略图→原图查看层打开、SAVE 链接为原图 dataURL', saveHref.startsWith('data:image/jpeg'));
+await page.screenshot({ path: '/tmp/dd-dex-viewer.png' });
+await page.click('[data-dex-viewer] div[title="Close"]');
+const viewerClosed = await page.evaluate(
+  () => document.querySelector('[data-dex-viewer]')?.style.display === 'none'
+    && document.querySelector('[data-dex-album]')?.style.display === 'flex',
+);
+ok('D6 关原图回相册（相册保持打开）', viewerClosed);
 await page.click('[data-dex-album-close]');
 const albumClosed = await page.evaluate(
   () => document.querySelector('[data-dex-album]')?.style.display === 'none'
@@ -226,7 +251,7 @@ const albumClosed = await page.evaluate(
 );
 ok('D4 关相册回图鉴（图鉴保持打开）', albumClosed);
 
-// ---------- 场景 B：全收集徽章（构造档：四类各 6） ----------
+// ---------- 场景 B：全收集徽章（构造档：四类各 6 + 照片各 6——解锁卡数字已改相册口径） ----------
 await page.evaluate(() => {
   localStorage.setItem('diedaily-progress-v1', JSON.stringify({
     levels: {
@@ -236,6 +261,18 @@ await page.evaluate(() => {
       },
     },
   }));
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = 560; c.height = 350;
+    const g = c.getContext('2d');
+    g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 560, 350);
+    return c.toDataURL('image/jpeg', 0.5);
+  };
+  const shots = {};
+  for (const k of ['spike', 'head', 'flip', 'fall']) {
+    shots[k] = Array.from({ length: 6 }, () => ({ img: mk(), speed: 5, level: 1 }));
+  }
+  localStorage.setItem('diedaily-shots-v1', JSON.stringify(shots));
 });
 await page.goto(`${base}?level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
