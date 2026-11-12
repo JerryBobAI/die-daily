@@ -111,7 +111,7 @@ export class Game {
     allowInput?: () => boolean;
   } = {};
 
-  async init(host: HTMLElement, opts?: { manual?: boolean; debug?: boolean }) {
+  async init(host: HTMLElement, opts?: { manual?: boolean; debug?: boolean; initialLevel?: number }) {
     this.manual = opts?.manual ?? false;
     await this.app.init({
       resizeTo: window,
@@ -149,7 +149,7 @@ export class Game {
         this.toast('SAVED TO DOWNLOADS - SHARE TO PHOTOS FROM FILES APP');
       }
     });
-    this.loadLevel(0);
+    this.loadLevel(opts?.initialLevel ?? 0); // P2-9 每日模式：入口由 main 按日期算 initialLevel（缺省 L1）
     this.layout();
     this.showHint();
     // 右上角设置面板：音频三开关 + 关卡下拉（原顶栏 DEBUG 列表迁入，2026-11-08 用户裁决）
