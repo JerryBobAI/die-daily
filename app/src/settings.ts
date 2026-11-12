@@ -149,6 +149,7 @@ function mountGallery(
   const close = () => {
     layer.style.display = 'none';
     albumLayer.style.display = 'none'; // 图鉴关相册跟着关（相册只在图鉴之上打开）
+    viewLayer.style.display = 'none';
   };
 
   const closeBtn = (dataKey?: string) => {
@@ -160,6 +161,49 @@ function mountGallery(
       `font:700 16px/1 ${F};color:#111;width:30px;height:30px;border:2px solid #111;border-radius:7px;` +
       'cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;flex:none;'; // 30px：移动端触达下限（2026-11-13 反馈）
     return c;
+  };
+
+  // 原图查看层（z-32 叠相册之上）：点缩略图打开——SAVE 按钮下载 + 长按图片存（iOS 惯例兜底）
+  const viewLayer = document.createElement('div');
+  viewLayer.dataset[`${cfg.id}Viewer`] = '1'; // 验收脚本定位用
+  viewLayer.style.cssText =
+    'position:fixed;inset:0;z-index:32;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.8);padding:16px;';
+  viewLayer.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (e.target === viewLayer) viewLayer.style.display = 'none'; // 点空白关，点图/按钮不关
+  });
+  host.appendChild(viewLayer);
+  const openViewer = (shot: GalleryShot, slotKey: string, idx: number) => {
+    viewLayer.innerHTML = '';
+    const im = document.createElement('img');
+    im.src = shot.img;
+    im.alt = `${slotKey} photo full`;
+    im.style.cssText =
+      'max-width:min(92vw,720px);max-height:72vh;border:3px solid #fff;border-radius:10px;object-fit:contain;';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:10px;align-items:center;';
+    const save = document.createElement('a');
+    save.dataset[`${cfg.id}ViewerSave`] = '1'; // 验收脚本定位用
+    save.textContent = '↓ SAVE PHOTO';
+    save.download = `diedaily-${slotKey}-${idx + 1}.jpg`;
+    save.href = shot.img; // dataURL 直下（桌面存文件；iOS Safari 部分版本退化为长按存图）
+    save.style.cssText =
+      `font:700 12px/1 ${F};letter-spacing:1px;padding:10px 16px;background:#fff;color:#111;` +
+      'border-radius:8px;text-decoration:none;user-select:none;';
+    const c = closeBtn();
+    c.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      viewLayer.style.display = 'none';
+    });
+    const hint = document.createElement('span');
+    hint.textContent = 'LONG-PRESS TO SAVE';
+    hint.style.cssText = `font:700 9px/1 ${F};color:#bbb;letter-spacing:0.5px;`;
+    bar.appendChild(save);
+    bar.appendChild(c);
+    viewLayer.appendChild(im);
+    viewLayer.appendChild(bar);
+    viewLayer.appendChild(hint);
+    viewLayer.style.display = 'flex';
   };
 
   const openAlbum = (slot: GallerySlot, emptyHint: string) => {
@@ -190,10 +234,10 @@ function mountGallery(
     const grid = document.createElement('div');
     // auto-fit 自适应：1 张占满整行（固定 2 列时单张右半全空——2026-11-13 真机反馈），多张自动排
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:8px;';
-    for (const s of shots) {
+    shots.forEach((s, i) => {
       const cell = document.createElement('div');
       cell.dataset.shot = '1'; // 验收脚本数缩略图用
-      cell.style.cssText = 'border:2px solid #111;border-radius:8px;overflow:hidden;';
+      cell.style.cssText = 'border:2px solid #111;border-radius:8px;overflow:hidden;cursor:pointer;';
       const im = document.createElement('img');
       im.src = s.img;
       im.alt = `${slot.name} photo`;
@@ -203,8 +247,12 @@ function mountGallery(
       cap.style.cssText = `font:700 9px/1 ${F};color:#555;letter-spacing:0.5px;padding:5px 6px;border-top:2px solid #111;`;
       cell.appendChild(im);
       cell.appendChild(cap);
+      cell.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        openViewer(s, slot.key, i); // 点缩略图 → 原图查看+下载（2026-11-13 用户需求）
+      });
       grid.appendChild(cell);
-    }
+    });
     albumCard.appendChild(grid);
     albumLayer.style.display = 'flex';
   };
@@ -327,7 +375,9 @@ function mountGallery(
       quip.style.cssText = `font:700 11px/1.5 ${F};color:${s.unlocked ? '#555' : '#777'};letter-spacing:0.3px;margin-bottom:6px;min-height:33px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;`;
       const num = document.createElement('div');
       num.dataset.f = 'num';
-      num.textContent = s.unlocked ? `×${s.count}` : `${s.count}/${s.threshold}`;
+      // 解锁卡数字=相册照片数（里外一致：×6 点进去就是 6 张，2026-11-13 用户裁决）；
+      // 解锁判定仍用埋点历史 count（cap 踢图不减进度）；锁定卡进度口径不变
+      num.textContent = s.unlocked ? `×${s.shots().length}` : `${s.count}/${s.threshold}`;
       num.style.cssText = `font:700 11px/1 ${F};color:${s.unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;`;
       cell.appendChild(name);
       cell.appendChild(quip);
