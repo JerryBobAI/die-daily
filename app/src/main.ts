@@ -85,17 +85,36 @@ function boot() {
       game.loadLevel(1);
       teleportBike(game, 69, 1.5, 0, 0);
       game.play.bike.chassis.setLinearVelocity(Vec2(9, 0));
+      // 相机对准终点旗(否则 lerp 半路画面不在旗处)
+      game.cam.x = 69;
+      game.cam.y = 1.2;
     } else if (shotArg !== null) {
       let simT = 0;
       game.hooks.onUpdate = (dt) => {
         simT += dt;
         // 展示行驶状态：0.4s 起按住油门（悬挂压缩、轮辐转动）
-        game.input.synthetic.right = simT > 0.4 && simT < 1.7;
+        game.input.synthetic.right = simT > 0.4; // 持续油门:配合 --frames 抓中后段地形(起步段无素材价值)
+      };
+    }
+    // 素材生产通道:?hint=0 只藏开局引导文案(商店截图用,保留顶栏 HUD 与死亡章);
+    // ?hud=0 全藏 HUD/引导/死亡章(封面用,CrazyGames 封面禁标题以外文字,蕴含 hint=0)
+    const hideAll = readArg('hud') === '0';
+    if (readArg('hint') === '0' || hideAll) {
+      const g = game as unknown as { hint: { destroy(o?: { children?: boolean }): void } | null };
+      if (g.hint) g.hint.destroy({ children: true });
+      g.hint = null;
+    }
+    if (hideAll) {
+      game.ui.root.visible = false;
+      const prevUpdate = game.hooks.onUpdate;
+      game.hooks.onUpdate = (dt) => {
+        prevUpdate?.(dt);
+        game.fx.clearStamps();
       };
     }
     if (shotArg !== null) {
       game.hooks.onRender = (f) => {
-        if (f >= 120) doScreenshot();
+        if (f >= (parseInt(readArg('frames') ?? '120', 10) || 120)) doScreenshot();
       };
     }
   });
