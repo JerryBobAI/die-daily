@@ -130,7 +130,17 @@
     "L20:15-16": true,
     "L20:17-18": true,
     "L20:18-19": true,
-    "L20:20-21": true
+    "L20:20-21": true,
+    "L21:0-1": true,
+    "L21:1-2": true,
+    "L22:3-4": true,
+    "L22:4-5": true,
+    "L22:5-6": true,
+    "L23:0-1": true,
+    "L23:1-2": true,
+    "L23:2-3": true,
+    "L23:4-5": true,
+    "L23:6-7": true
   },
   "runup": {
     "L8:runup@38": true
