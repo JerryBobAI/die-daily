@@ -297,9 +297,11 @@ function mountGallery(
         // 锁定=英文大字主视觉（2026-11-13 用户三次反馈：大数字与左下 n/5 重复，hint 上移视觉区居中；
         // 数字只在左下一处）。16/10 区与解锁卡同构等高。
         const lock = document.createElement('div');
+        // 无分隔线但保留 2px 透明 border：border 在 aspect-ratio 盒外另加，三态视觉区高度一致
+        // （照片/SVG 卡 border 是实线分隔，锁定卡透明）——删净会矮 2px，切 tab 浮层高度跳
         lock.style.cssText =
           'width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;' +
-          'display:flex;align-items:center;justify-content:center;text-align:center;padding:0 14px;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f0f0f0;';
+          'display:flex;align-items:center;justify-content:center;text-align:center;padding:0 14px;border-radius:8px 8px 0 0;border-bottom:2px solid transparent;background:#f0f0f0;';
         const big = document.createElement('span');
         big.textContent = s.lockedHint;
         big.style.cssText = `font:700 13px/1.5 ${F};color:#333;letter-spacing:0.5px;max-width:170px;`;
