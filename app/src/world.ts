@@ -53,6 +53,11 @@ export class PlayWorld {
   ragdollHead: planck.Body | null = null;
   /** 跷跷板板体（渲染层每帧重画；不画出来=玩家看到隐形地面，L10 用户反馈「缺口怎么反弹」根因） */
   seesawPlanks: planck.Body[] = [];
+  /** 跷跷板慢蹭惩罚（与 planks 同序）：销 joint 引用（超时 destroy 直坠）/ 板跨度（内缩防擦边）/ 慢速累计 / 已塌标记 */
+  private seesawJoints: planck.RevoluteJoint[] = [];
+  private seesawSpans: [number, number][] = [];
+  private seesawSlowT: number[] = [];
+  private seesawGone: boolean[] = [];
   /** 隐形平台（渲染层按 revealT 画显形描边；压过显形淡出=「隐形但可发现」的视觉契约） */
   hiddenPlats: { body: planck.Body; x1: number; x2: number; y: number; revealT: number; revealX: number }[] = [];
   /** 塌落桥板体（渲染层每帧重画板位姿+裂纹） */
@@ -149,14 +154,18 @@ export class PlayWorld {
       });
       this.seesawPlanks.push(plank);
       const pivot = this.world.createBody({ type: 'static', position: Vec2(s.x, s.y) });
-      this.world.createJoint(
+      const joint = this.world.createJoint(
         new planck.RevoluteJoint(
           { enableLimit: true, lowerAngle: (-17 * Math.PI) / 180, upperAngle: (17 * Math.PI) / 180 },
           pivot,
           plank,
           Vec2(s.x, s.y),
         ),
-      );
+      ) as planck.RevoluteJoint;
+      this.seesawJoints.push(joint);
+      this.seesawSpans.push([s.x - half + 0.3, s.x + half - 0.3]);
+      this.seesawSlowT.push(0);
+      this.seesawGone.push(false);
     }
   }
 
@@ -521,6 +530,28 @@ export class PlayWorld {
         if (!this.fallBridgeGone[i] && px > this.fallBridgeTriggers[i]) {
           this.fallBridgeGone[i] = true;
           this.world.destroyJoint(this.fallBridgeJoints[i]);
+        }
+      }
+    }
+    // 跷跷板慢蹭惩罚：板上近乎静止超时 → 板脱离支点带车直坠（fallBridge 同款确定性塌落）。
+    // 物理滑落不存在：限位 17°（tan=0.31）<< 胎-板摩擦 0.9，慢蹭者只会被自己压出的
+    // 斜桥（右端搭对岸沿）稳稳托住——2026-11-12 用户截图实锤「还是不掉」。
+    // 时机挑战口径（2026-11-08 裁决）：板上蓄力犹豫=死；全油 7-9、中速 4-6 穿越均不触发。
+    if (this.seesawPlanks.length > 0) {
+      const p = this.bike.chassis.getPosition();
+      const v = this.bike.chassis.getLinearVelocity();
+      const speed = Math.hypot(v.x, v.y);
+      for (let i = 0; i < this.seesawPlanks.length; i++) {
+        if (this.seesawGone[i]) continue;
+        const [sx1, sx2] = this.seesawSpans[i];
+        if (speed < C.SEESAW_CRAWL_V && p.x > sx1 && p.x < sx2) {
+          this.seesawSlowT[i] += dt;
+          if (this.seesawSlowT[i] >= C.SEESAW_CRAWL_T) {
+            this.seesawGone[i] = true;
+            this.world.destroyJoint(this.seesawJoints[i]);
+          }
+        } else {
+          this.seesawSlowT[i] = 0;
         }
       }
     }
