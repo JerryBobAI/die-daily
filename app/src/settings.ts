@@ -157,8 +157,8 @@ function mountGallery(
     c.title = 'Close';
     if (dataKey) c.dataset[dataKey] = '1'; // 验收定位用
     c.style.cssText =
-      `font:700 16px/1 ${F};color:#111;width:24px;height:24px;border:2px solid #111;border-radius:7px;` +
-      'cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;flex:none;';
+      `font:700 16px/1 ${F};color:#111;width:30px;height:30px;border:2px solid #111;border-radius:7px;` +
+      'cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;flex:none;'; // 30px：移动端触达下限（2026-11-13 反馈）
     return c;
   };
 
@@ -227,7 +227,7 @@ function mountGallery(
       tb.textContent = t.title;
       const sel = i === curTab;
       tb.style.cssText =
-        `font:700 11px/1 ${F};letter-spacing:0.5px;padding:7px 10px;border-radius:7px;cursor:pointer;` +
+        `font:700 11px/1 ${F};letter-spacing:0.5px;padding:10px 12px;border-radius:7px;cursor:pointer;` +
         'user-select:none;white-space:nowrap;flex:none;' +
         (sel
           ? `background:#111;color:#fff;border:2px solid #111;`
@@ -242,12 +242,13 @@ function mountGallery(
       tabsBox.appendChild(tb);
     });
     const badge = document.createElement('span');
+    // 长徽章（★ ALL DEATHS COLLECTED ★）在窄屏挤 tab 栏：超宽 ellipsis，高度恒定（tab 切换浮层不跳尺寸）
     if (b.done) {
       badge.textContent = b.text;
-      badge.style.cssText = `font:700 10px/1 ${F};color:#fff;background:#111;border-radius:7px;padding:5px 8px;letter-spacing:0.5px;`;
+      badge.style.cssText = `font:700 10px/1 ${F};color:#fff;background:#111;border:2px solid #111;border-radius:7px;padding:5px 8px;letter-spacing:0.5px;flex:none;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
     } else {
       badge.textContent = b.text;
-      badge.style.cssText = `font:700 10px/1 ${F};color:#8a8a8a;border:2px solid #111;border-radius:7px;padding:3px 8px;letter-spacing:0.5px;`;
+      badge.style.cssText = `font:700 10px/1 ${F};color:#8a8a8a;background:#fff;border:2px solid #111;border-radius:7px;padding:5px 8px;letter-spacing:0.5px;flex:none;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
     }
     const c = closeBtn();
     c.addEventListener('pointerdown', (e) => {
@@ -264,7 +265,9 @@ function mountGallery(
     for (const s of tab.slots()) {
       const cell = document.createElement('div');
       cell.dataset.reason = s.key; // 验收脚本定位用
-      cell.style.cssText = `border:2px solid #111;border-radius:10px;padding:10px;background:${s.unlocked ? '#fff' : '#f0f0f0'};`;
+      // position:relative：BEST 徽章绝对定位锚。所有卡流内结构必须同构（视觉区16/10+name+quip+num），
+      // 否则照片卡/SVG 卡混排时 grid 行高随组合漂移 → 切 tab 浮层高度跳（2026-11-13 用户二次反馈）
+      cell.style.cssText = `position:relative;border:2px solid #111;border-radius:10px;padding:10px;background:${s.unlocked ? '#fff' : '#f0f0f0'};`;
       if (s.cover) {
         // 解锁=定格照主视觉（照片即收藏奖励，SVG 线稿退回旧档回退位——2026-11-13 用户反馈「应展示最酷的 OVER 图」）
         const im = document.createElement('img');
@@ -277,24 +280,44 @@ function mountGallery(
           'object-fit:cover;border-radius:8px 8px 0 0;border-bottom:2px solid #111;';
         const best = document.createElement('div');
         best.textContent = '★ BEST';
-        best.style.cssText = `font:700 9px/1 ${F};color:#fff;background:#111;border-radius:6px;padding:3px 6px;letter-spacing:0.5px;display:inline-block;margin-bottom:5px;`;
+        // 绝对定位叠照片左上（贴纸语义）：不占文档流——占流会让照片卡比 SVG 卡高一行，切 tab 浮层高度变
+        best.style.cssText = `font:700 9px/1 ${F};color:#fff;background:#111;border-radius:6px;padding:3px 6px;letter-spacing:0.5px;position:absolute;top:16px;left:16px;`;
         cell.appendChild(im);
         cell.appendChild(best);
-      } else {
+      } else if (s.unlocked) {
+        // 解锁无存照=线稿 SVG 主视觉（存照才是正式封面，线稿是回退位）
         const icon = document.createElement('div');
-        // 解锁=线稿；锁定=实心剪影（黑影「待揭开」语义，比淡化线稿更有收集钩子感，2026-11-13 用户裁决）
-        icon.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s.unlocked ? s.iconSvg : s.silSvg}</svg>`;
-        icon.style.cssText = `opacity:${s.unlocked ? 1 : 0.55};margin-bottom:6px;`;
+        icon.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s.iconSvg}</svg>`;
+        // 与照片卡同构：16/10 视觉区（icon 居中）——两 tab 卡等高，切 tab 浮层尺寸不跳（2026-11-13 用户反馈）
+        icon.style.cssText =
+          'width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;' +
+          'display:flex;align-items:center;justify-content:center;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f7f7f7;';
         cell.appendChild(icon);
+      } else {
+        // 锁定=进度大数字主视觉（2026-11-13 用户二次反馈：剪影+??? 看不懂，删；
+        // 「4/5」大字居中——还差几次比剪影直白，本身即收集钩子）。16/10 区保持与解锁卡同构等高。
+        const lock = document.createElement('div');
+        lock.style.cssText =
+          'width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;' +
+          'display:flex;align-items:center;justify-content:center;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f0f0f0;';
+        const big = document.createElement('span');
+        big.textContent = `${s.count}/${s.threshold}`;
+        big.style.cssText = `font:700 26px/1 ${F};color:#111;letter-spacing:1px;`;
+        lock.appendChild(big);
+        cell.appendChild(lock);
       }
       const name = document.createElement('div');
       name.dataset.f = 'name'; // 验收定位：照片卡 children 顺序与 SVG 卡不同，按属性读不按索引
-      name.textContent = s.unlocked ? s.name : '???';
-      name.style.cssText = `font:700 13px/1 ${F};color:${s.unlocked ? '#111' : '#8a8a8a'};letter-spacing:1px;margin-bottom:5px;`;
+      // 锁定名不渲染（??? 已删，2026-11-13 用户反馈）——min-height 保占位：
+      // 空 div 无行盒高度塌 0，与解锁卡 13px 差一行 → 切 tab 浮层高度跳
+      name.textContent = s.unlocked ? s.name : '';
+      name.style.cssText = `font:700 13px/1 ${F};color:#111;letter-spacing:1px;margin-bottom:5px;min-height:13px;`;
       const quip = document.createElement('div');
       quip.dataset.f = 'quip';
       quip.textContent = s.unlocked ? s.quip : s.lockedHint;
-      quip.style.cssText = `font:700 10px/1.5 ${F};color:${s.unlocked ? '#555' : '#b0b0b0'};letter-spacing:0.3px;margin-bottom:6px;min-height:30px;`;
+      // 文字变大（10→11px，锁定 #b0b0b0→#777 提可读性，2026-11-13 用户反馈）；
+      // 锁 2 行：任何文案组合下卡流内高度恒定（切 tab 浮层不跳）
+      quip.style.cssText = `font:700 11px/1.5 ${F};color:${s.unlocked ? '#555' : '#777'};letter-spacing:0.3px;margin-bottom:6px;min-height:33px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;`;
       const num = document.createElement('div');
       num.dataset.f = 'num';
       num.textContent = s.unlocked ? `×${s.count}` : `${s.count}/${s.threshold}`;
@@ -489,7 +512,7 @@ export function mountSettings(
   }, {
     id: 'dex',
     iconKey: 'dex',
-    label: 'DEATHDEX',
+    label: 'DEX',
     tabs: [
       {
         key: 'death',
