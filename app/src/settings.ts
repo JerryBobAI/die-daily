@@ -294,15 +294,15 @@ function mountGallery(
           'display:flex;align-items:center;justify-content:center;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f7f7f7;';
         cell.appendChild(icon);
       } else {
-        // 锁定=进度大数字主视觉（2026-11-13 用户二次反馈：剪影+??? 看不懂，删；
-        // 「4/5」大字居中——还差几次比剪影直白，本身即收集钩子）。16/10 区保持与解锁卡同构等高。
+        // 锁定=英文大字主视觉（2026-11-13 用户三次反馈：大数字与左下 n/5 重复，hint 上移视觉区居中；
+        // 数字只在左下一处）。16/10 区与解锁卡同构等高。
         const lock = document.createElement('div');
         lock.style.cssText =
           'width:calc(100% + 20px);margin:-10px -10px 8px;aspect-ratio:16/10;' +
-          'display:flex;align-items:center;justify-content:center;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f0f0f0;';
+          'display:flex;align-items:center;justify-content:center;text-align:center;padding:0 14px;border-radius:8px 8px 0 0;border-bottom:2px solid #111;background:#f0f0f0;';
         const big = document.createElement('span');
-        big.textContent = `${s.count}/${s.threshold}`;
-        big.style.cssText = `font:700 26px/1 ${F};color:#111;letter-spacing:1px;`;
+        big.textContent = s.lockedHint;
+        big.style.cssText = `font:700 13px/1.5 ${F};color:#333;letter-spacing:0.5px;max-width:170px;`;
         lock.appendChild(big);
         cell.appendChild(lock);
       }
@@ -314,7 +314,8 @@ function mountGallery(
       name.style.cssText = `font:700 13px/1 ${F};color:#111;letter-spacing:1px;margin-bottom:5px;min-height:13px;`;
       const quip = document.createElement('div');
       quip.dataset.f = 'quip';
-      quip.textContent = s.unlocked ? s.quip : s.lockedHint;
+      // 锁定态 hint 已上移视觉区做大字主视觉，quip 位空占位（等高）
+      quip.textContent = s.unlocked ? s.quip : '';
       // 文字变大（10→11px，锁定 #b0b0b0→#777 提可读性，2026-11-13 用户反馈）；
       // 锁 2 行：任何文案组合下卡流内高度恒定（切 tab 浮层不跳）
       quip.style.cssText = `font:700 11px/1.5 ${F};color:${s.unlocked ? '#555' : '#777'};letter-spacing:0.3px;margin-bottom:6px;min-height:33px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;`;

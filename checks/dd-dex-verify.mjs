@@ -92,6 +92,8 @@ function readDex() {
         name: c.querySelector('[data-f="name"]')?.textContent ?? '',
         quip: c.querySelector('[data-f="quip"]')?.textContent ?? '',
         num: c.querySelector('[data-f="num"]')?.textContent ?? '',
+        // 锁定卡 hint 在视觉区大字（不在 quip 位）——整卡文本含 hint 才算
+        full: c.textContent ?? '',
         hasCover: c.querySelector('img[data-cover]') !== null, // 照片封面（解锁+有存照才有）
       };
     }
@@ -187,8 +189,8 @@ for (const r of DEX_KEYS) {
   if (n >= 5) {
     ok(`A2 ${r} 解锁卡：非空名、计数×n==localStorage`, !!c && c.name !== '' && c.num === `×${n}`);
   } else {
-    // 锁定卡 2026-11-13 用户改版：无 ??? 无剪影 icon，进度大数字+n/5+hint；名位空串
-    ok(`A2 ${r} 锁定卡：名位空、hint、n/5（不剧透）`, !!c && c.name === '' && c.quip === 'KEEP DYING TO UNLOCK' && c.num === `${n}/5`);
+    // 锁定卡 2026-11-13 用户三次反馈定稿：hint 大字在视觉区（不在 quip 位）、名/quip 位空、数字只在左下 n/5
+    ok(`A2 ${r} 锁定卡：名/quip 位空、视觉区含 hint、n/5（不剧透）`, !!c && c.name === '' && c.quip === '' && c.full.includes('KEEP DYING TO UNLOCK') && c.num === `${n}/5`);
   }
 }
 await page.screenshot({ path: '/tmp/dd-dex-A.png' });
