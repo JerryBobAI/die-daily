@@ -107,6 +107,8 @@ export const SPARK_LIFE = 0.35; // ESTIMATED：火花粒子寿命 s
 export const SCRAPE_MIN_VX = 2; // ESTIMATED：车身触地且车速高于此溅火花
 export const FLIP_NEED_DEG = 340; // ESTIMATED：空中累计旋转达标（留 20° 宽容）
 export const FLIP_TEXT_T = 0.9; // ESTIMATED：FLIP! 文字上飘时长 s
+export const SEESAW_CRAWL_V = 2; // ESTIMATED：跷跷板慢蹭车速阈值（全油过板 7-9、中速 4-6 均不触发）
+export const SEESAW_CRAWL_T = 0.9; // ESTIMATED：板上近乎静止宽限（蓄力犹豫=死，同决策关口径）
 export const RIDER_LEAN_MAX = 0.3; // ESTIMATED：骑手惯性摆动上限 rad（±17°）
 export const RIDER_LEAN_GAIN = 0.9; // ESTIMATED：加速度→摆角增益（帧间差分 d(vx)×此值）
 
