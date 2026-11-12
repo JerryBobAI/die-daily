@@ -1,6 +1,7 @@
 # DieDaily 关卡优化 SPEC
 
 > 版本：v1 · 2026-11-12 · 基于 W1 定版 20 关（`app/src/levels.ts`）
+> **v1.1（2026-11-12）**：W2 落地 L21-L30，全 30 关；回归脚本入库 `checks/dd-clear.mjs` + `checks/dd-regress-all.sh`，验收口径 30/30
 > **实现状态**：P0-1/P0-2/P0-3 + P1-4/P1-5/P1-6 已全部落地（247d797 / 8bfedf7 / ba50afc / 281de05 / d20491c）；
 > P2-7/8/9 按 SPEC 边界待 W2/W3 立项启动；P1-4 候选 breather 关等第一批埋点数据回流后再决策
 > **更新（2026-11-12）**：P2-7 的 fallBridge 决策关 pilot 提前落地——L16 重构为「松油决策」关（假桥首例进主线，倒挂旗判别：坑中岛+旗，全油飞越落刺/松油坠岛触旗），P2-7 批量 L21–L30 仍待 W2
@@ -31,7 +32,7 @@
 ## 现状基线（写作时点，动手前先核对）
 
 - 20 关全手工坐标（`levels.ts` LevelDef：segments/spikes/seesaws/walls）；无生成器
-- 可解性靠 auto 回归脚本（`checks` 下 dd-clear 系列，`--auto` 全油门）20/20 通关 0 死——**这就是事实求解器**
+- 可解性靠 auto 回归脚本（`checks/dd-clear.mjs` 系列，`--auto` 全油门）30/30 通关 0 死——**这就是事实求解器**
 - 无埋点；无进度持久化（localStorage 仅 `diedaily-audio-prefs`）
 - 复活=整关重开（任意键/RESTART）；死因（`death.reason`：spike/head/flip/fall）只进内部 deathLog，玩家不可见
 - 通关卡/死亡卡=DOM 大图浮卡（`game.ts` ensureClearCard/ensureDeathCard）
@@ -70,7 +71,7 @@
 
 - **改什么**：①L10 `FINALE` 改名（候选 `MIDTERM` / `HALF WAY`）——终局感只能属于 L20 `GRAND FINALE`；②L19 波2/波3 变奏：振幅 ±20%、波长错位（波1 保留 L15 同款当「已学复测」），转折红线（下 -10° / 缓 -7.1° / 上扬 8°+11°）不动；③候选 breather 关插 L12/L13 之间（纯驾驶观赏型，威胁密度 ≈L2）
 - **原则**：难度曲线 · 锯齿形 + 终局感唯一 + 变奏防复制（逐点照抄旧关=同一关玩两遍）
-- **验收**：改名无文案引用残留；L19 变奏后 dd-clear --auto 仍 20/20 且校验器零违例
+- **验收**：改名无文案引用残留；L19 变奏后 dd-clear --auto 仍 30/30 且校验器零违例
 
 ### P1-5 本地埋点
 
