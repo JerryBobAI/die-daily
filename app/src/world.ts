@@ -533,9 +533,12 @@ export class PlayWorld {
         }
       }
     }
-    // 跷跷板慢蹭惩罚：板上近乎静止超时 → 板脱离支点带车直坠（fallBridge 同款确定性塌落）。
-    // 物理滑落不存在：限位 17°（tan=0.31）<< 胎-板摩擦 0.9，慢蹭者只会被自己压出的
-    // 斜桥（右端搭对岸沿）稳稳托住——2026-11-12 用户截图实锤「还是不掉」。
+    // 跷跷板慢蹭惩罚：板上近乎静止超时 → 解除角度限位，板绕支点自由翻转（2026-11-12 用户
+    // 裁决「整体都掉不符合物理学」——destroyJoint 脱销坠落已弃，销必须保持连接）。
+    // 车重把所坐端压下、板转过陡角（~45°）后车顺坡滑落进坑底刺；fallBridge 直坠是因为
+    // 全速碾过「翻落追不上车速」，慢蹭车速≈0 翻转追得上，故此处用翻落。
+    // 物理滑落不存在于限位内：17°（tan=0.31）<< 胎-板摩擦 0.9，慢蹭者会被自己压出的
+    // 斜桥（右端搭对岸沿）托住——2026-11-12 用户截图实锤「还是不掉」。
     // 时机挑战口径（2026-11-08 裁决）：板上蓄力犹豫=死；全油 7-9、中速 4-6 穿越均不触发。
     if (this.seesawPlanks.length > 0) {
       const p = this.bike.chassis.getPosition();
@@ -548,7 +551,7 @@ export class PlayWorld {
           this.seesawSlowT[i] += dt;
           if (this.seesawSlowT[i] >= C.SEESAW_CRAWL_T) {
             this.seesawGone[i] = true;
-            this.world.destroyJoint(this.seesawJoints[i]);
+            this.seesawJoints[i].enableLimit(false);
           }
         } else {
           this.seesawSlowT[i] = 0;
