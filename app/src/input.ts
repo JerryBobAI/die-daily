@@ -2,6 +2,8 @@
  * 输入：ArrowLeft/ArrowRight + 触摸屏幕左右半边。
  * 任意输入事件也用于「死亡立即重开 / 结算继续」的一次性回调。
  */
+import * as C from './constants';
+
 export class Input {
   left = false;
   right = false;
@@ -10,6 +12,10 @@ export class Input {
 
   private pointers = new Map<number, 'left' | 'right'>();
   private el: HTMLElement;
+  /** 各侧最近一次「从无到有」的按下时刻（键/触摸同源，2026-11-14）：
+   *  HOP 同按判定用——行驶中补按另一键是常规减速操作，时序差大不算彩蛋跳跃 */
+  leftDownAt = 0;
+  rightDownAt = 0;
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -31,9 +37,11 @@ export class Input {
     if (e.repeat) return;
     if (down) this.fireAny(e.code);
     if (e.code === 'ArrowLeft') {
+      if (down && !this.left) this.leftDownAt = performance.now();
       this.left = down;
       e.preventDefault();
     } else if (e.code === 'ArrowRight') {
+      if (down && !this.right) this.rightDownAt = performance.now();
       this.right = down;
       e.preventDefault();
     }
@@ -75,6 +83,10 @@ export class Input {
       if (side === 'left') l = true;
       else r = true;
     }
+    // 侧从无到有的边沿刷按下时刻（按住微滑 move 不刷——否则滑动会重置同步窗口）
+    const now = performance.now();
+    if (l && !this.touchLeft) this.leftDownAt = now;
+    if (r && !this.touchRight) this.rightDownAt = now;
     this.touchLeft = l;
     this.touchRight = r;
   }
@@ -90,6 +102,14 @@ export class Input {
   }
   get throttleRight(): boolean {
     return this.right || this.touchRight || this.synthetic.right;
+  }
+
+  /** HOP 彩蛋意图：两键同按且按下时差在同步窗口内（真「都没有按时同时按」）；
+   *  synthetic 双按直通（自测脚本无真实事件时序） */
+  get hopIntent(): boolean {
+    if (this.synthetic.left && this.synthetic.right) return true;
+    if (!(this.throttleLeft && this.throttleRight)) return false;
+    return Math.abs(this.leftDownAt - this.rightDownAt) <= C.HOP_SYNC_MS;
   }
 
   private fireAny(code: string) {

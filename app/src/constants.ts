@@ -43,6 +43,7 @@ export const BRAKE_ENTER_VX = 0.5; // ESTIMATED：车速高于此视为「前进
 export const COAST_BRAKE_TORQUE = 1.0; // ESTIMATED：松键发动机制动扭矩（替代断电滑行；2.5 时滑行减速 ~2.3 m/s² 太强——L5 坡顶松油滑行坠池、半坡停摆，Drive Mad 式手感=松油几乎不减速）
 export const AIR_LEAN_TORQUE = 24; // ESTIMATED：空中俯仰扭矩 N·m（16→24 用户反馈调姿态吃力）
 export const JUMP_DV = 4.5; // ESTIMATED：同按跳跃 Δv m/s（g=10 下跳高 ~1m；水平速度不动——速度 0 原地跳纯好玩，2026-11-13 用户彩蛋裁决）
+export const HOP_SYNC_MS = 100; // ESTIMATED：HOP 同按同步窗口——两键按下时差超此值视为行驶中补按另一键（常规减速），不触发跳跃彩蛋（2026-11-14 用户裁决）
 export const AIR_TUCK_TORQUE = 48; // ESTIMATED：空中同按收紧扭矩 N·m（单键俯仰 24/α≈18，收紧须两倍才「夸张」；setAngularVelocity 直推会被悬挂约束吃掉 80%，扭矩走求解器自然分布）
 export const AIR_TUCK_MAX_W = 12; // ESTIMATED：收紧角速度上限 rad/s（690°/s——0.9s 滞空转 ~1.7 圈，大跳 1.5s 3 圈，表演够炸且不失控）
 export const AIR_TUCK_MIN_W = 0.6; // ESTIMATED：收紧生转门槛 rad/s（低于此不加速——角动量守恒：收臂只放大已有旋转不创造旋转，防悬空同按自转怪象）

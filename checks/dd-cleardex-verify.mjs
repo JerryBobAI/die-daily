@@ -186,7 +186,12 @@ await page.evaluate(() => {
   shots.spin = Array.from({ length: 3 }, () => ({ img: mk(), speed: 6, level: 1 }));
   localStorage.setItem('diedaily-clearshots-v1', JSON.stringify(shots));
 });
-ok('A0 spin 注入埋点+照片 ×3', true);
+// 注入落库核对（原恒真断言改真断言，2026-11-14 审查）：埋点≥3 且照片数==3
+const spinStored = await page.evaluate(() => ({
+  ct: JSON.parse(localStorage.getItem('diedaily-progress-v1') || '{}').levels?.['0']?.clearTypes?.spin ?? 0,
+  shots: (JSON.parse(localStorage.getItem('diedaily-clearshots-v1') || '{}').spin ?? []).length,
+}));
+ok(`A0 spin 注入埋点+照片 ×3 落库核对（ct=${spinStored.ct} shots=${spinStored.shots}）`, spinStored.ct >= 3 && spinStored.shots === 3);
 
 // 埋点与照片落库核对（照片压缩异步 fire-and-forget，等齐五类真通关）
 await page.waitForFunction(
