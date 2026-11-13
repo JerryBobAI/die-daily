@@ -130,6 +130,18 @@ export class Effects {
     }
   }
 
+  /** 浮字入列（FLIP!/HOP!/TUCK! 共用）：与存活浮字同列近距时向上错位一行——
+   *  HOP!→TUCK!→FLIP! 连弹不重叠（各字上浮速度相同，入列错开后相对距离保持） */
+  private pushLabel(t: Text, sx: number, sy: number) {
+    let y = sy;
+    for (const f of this.flips) {
+      if (Math.abs(f.x - sx) < 70 && Math.abs(f.y - y) < 34) y = f.y - 34;
+    }
+    t.position.set(sx, y);
+    this.fxLayer.addChild(t);
+    this.flips.push({ text: t, t: 0, x: sx, y });
+  }
+
   /** 空翻成功文字（世界坐标→屏幕坐标换算由 game 传入） */
   flipText(sx: number, sy: number, turns: number) {
     const t = new Text({
@@ -137,9 +149,7 @@ export class Effects {
       style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 24, fontWeight: '900', fill: 0x111111, letterSpacing: 4 },
     });
     t.anchor.set(0.5, 0.5);
-    t.position.set(sx, sy);
-    this.fxLayer.addChild(t);
-    this.flips.push({ text: t, t: 0, x: sx, y: sy });
+    this.pushLabel(t, sx, sy);
   }
 
   /** 彩蛋动作文字（HOP!/TUCK!，与 FLIP! 同款视觉与动画） */
@@ -149,9 +159,7 @@ export class Effects {
       style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 24, fontWeight: '900', fill: 0x111111, letterSpacing: 4 },
     });
     t.anchor.set(0.5, 0.5);
-    t.position.set(sx, sy);
-    this.fxLayer.addChild(t);
-    this.flips.push({ text: t, t: 0, x: sx, y: sy });
+    this.pushLabel(t, sx, sy);
   }
 
   vigOn() {
