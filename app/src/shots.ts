@@ -40,6 +40,9 @@ function compress(pngUrl: string): Promise<string> {
   });
 }
 
+/** 每槽位收藏上限（导入清单单槽闸同此值——见 exportzip 的 manifest 校验）。 */
+export const SHOT_CAP = 10;
+
 export interface ShotStore {
   /** 落库一张照片（capture*Shot 调用，void fire-and-forget）。manual=true 跳过。 */
   save(pngUrl: string | null, slot: string, speed: number, level: number, manual?: boolean): void;
@@ -47,16 +50,18 @@ export interface ShotStore {
   all(slot: string): Shot[];
   /** 封面：该槽位「最酷」一张 = 车速最快（无图返回 null，卡回退 SVG 版式——旧档兼容）。 */
   best(slot: string): Shot | null;
-  /** 是否有任何照片（决定图鉴入口显隐）。 */
-  any(): boolean;
   /** 清空全部照片（设置面板 RESET DATA 用，与进度归零同步）。 */
   clear(): void;
-  /** 恢复某槽位照片（导入 ZIP 用）：替换式快照语义，绕过 save 的 cap/踢图逻辑。 */
-  restore(slot: string, shots: { img: string; speed: number; level: number }[]): void;
+  /** 恢复某槽位照片（导入 ZIP 用）：替换式快照语义，绕过 save 的 cap/踢图逻辑。
+   *  返回是否实写成功（false=配额满未落库——导入统计实写数不虚报）。 */
+  restore(slot: string, shots: { img: string; speed: number; level: number }[]): boolean;
 }
 
-export function makeShotStore(key: string, cap: number): ShotStore {
+export function makeShotStore(key: string, cap: number = SHOT_CAP): ShotStore {
   type Data = Record<string, Shot[]>;
+  // 代数计数：clear/restore 抬代，save 的异步回调（compress 解码毫秒级不定）发现
+  // 代数已变就丢弃——否则 RESET/导入后的「新档」会被在途压缩的旧照片复活污染（2026-11-13 审查）
+  let gen = 0;
   const load = (): Data => {
     try {
       const raw = localStorage.getItem(key);
@@ -71,8 +76,9 @@ export function makeShotStore(key: string, cap: number): ShotStore {
   const store: ShotStore = {
     save(pngUrl, slot, speed, level, manual = false) {
       if (manual || !pngUrl) return;
+      const g = gen;
       void compress(pngUrl).then((img) => {
-        if (!img) return;
+        if (!img || g !== gen) return;
         const data = load();
         const list = data[slot] ?? [];
         list.push({ img, speed, level });
@@ -102,20 +108,24 @@ export function makeShotStore(key: string, cap: number): ShotStore {
       for (const s of list) if (s.speed > best.speed) best = s;
       return best;
     },
-    any() {
-      return Object.keys(load()).length > 0;
-    },
     clear() {
-      localStorage.removeItem(key);
+      gen++;
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // storage 被禁上下文（sandboxed iframe 等）removeItem 也可能抛——重置流程不得因单库卡死
+      }
     },
     restore(slot, shots) {
+      gen++;
       const data = load();
       if (shots.length === 0) delete data[slot];
       else data[slot] = shots;
       try {
         localStorage.setItem(key, JSON.stringify(data));
+        return true;
       } catch {
-        // 配额满静默：恢复是增强不是核心
+        return false; // 配额满未落库：调用方按实写统计，不虚报成功
       }
     },
   };
@@ -123,7 +133,7 @@ export function makeShotStore(key: string, cap: number): ShotStore {
 }
 
 /** 死亡图鉴照片（OVER 定格帧；game.ts captureDeathShot 落库） */
-export const deathShots = makeShotStore('diedaily-shots-v1', 10);
+export const deathShots = makeShotStore('diedaily-shots-v1');
 
 /** 通关图鉴照片（惊险通关定格帧；game.ts captureClearShot 落库） */
-export const clearShots = makeShotStore('diedaily-clearshots-v1', 10);
+export const clearShots = makeShotStore('diedaily-clearshots-v1');

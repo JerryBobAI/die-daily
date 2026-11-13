@@ -201,7 +201,7 @@ const albumClosed = await page.evaluate(
 );
 ok('A4 关相册回图鉴（图鉴保持打开）', albumClosed);
 
-// ---------- 场景 B：无数据隐藏（清档→无图鉴入口） ----------
+// ---------- 场景 B：无数据入口仍可见（2026-11-13 用户裁决常显：收集钩子对新玩家生效） ----------
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}?level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
@@ -216,7 +216,7 @@ const hasEntry = await page.evaluate(() => {
   const b = document.querySelector('[data-dex-entry]');
   return !!b && b.getBoundingClientRect().width > 0;
 });
-ok('B1 无数据→无图鉴入口', hasEntry === false);
+ok('B1 无数据→图鉴入口仍可见（常显裁决：收集钩子对新玩家生效）', hasEntry === true);
 await page.screenshot({ path: '/tmp/dd-cleardex-B.png' });
 
 console.log(`\n${fails === 0 ? 'ALL PASS' : `FAIL ×${fails}`}   截图: /tmp/dd-cleardex-A.png /tmp/dd-cleardex-album.png /tmp/dd-cleardex-B.png`);

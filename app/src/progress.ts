@@ -105,33 +105,37 @@ export function recordClearTypes(levelIndex: number, types: string[], manual = f
   save(data);
 }
 
-/** 导出全量进度（设置面板 EXPORT DATA 用，字段口径日后上发布平台直接复用）。 */
-export function exportProgress(): string {
-  return JSON.stringify({ exportedAt: new Date().toISOString(), levels: load().levels }, null, 2);
-}
-
-/** 读全部关卡记录（图鉴跨关汇总用，P2-10；与 exportProgress 同一数据源保证口径一致）。 */
+/** 读全部关卡记录（图鉴跨关汇总 P2-10 + 导出 ZIP 共用，单一数据源保证口径一致）。 */
 export function getAllRecords(): Record<string, LevelRecord> {
   return load().levels;
 }
 
 /** 清空全部进度（设置面板 RESET DATA 用）：成绩/埋点/图鉴计数一并归零，全新档。 */
 export function clearProgress(): void {
-  localStorage.removeItem(KEY);
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // storage 被禁上下文（sandboxed iframe 等）removeItem 也可能抛——重置流程不得因单库卡死
+  }
 }
 
 /** 恢复进度（导入 ZIP 用）：整体覆盖=快照语义。先全量校验再写——坏包整体拒绝，
- *  不留半包（半包比没档更难排查）。返回 false=数据不合法未写入。
+ *  不留半包（半包比没档更难排查）。返回 false=数据不合法或写入失败。
  *  成绩/埋点字段全部可选缺失：纯埋点关（recordAttempt/recordDeath 先于通关写入）
  *  本来就只有 attempts——缺失=未设定，与运行态一致（recordClear 的 ?? 兜底）；
  *  存在的字段必须类型合法（手改坏包仍拒）。2026-11-13 实锤：导出器原样吐纯
- *  埋点关，旧版必填校验把自家包拒成 BAD FILE。 */
+ *  埋点关，旧版必填校验把自家包拒成 BAD FILE。
+ *  数值必须 finite 且非负：1e999 经 JSON.parse 得 Infinity（typeof 过关）但
+ *  stringify 落库变 null，读回 Math.min(null,...)=0 把 best 永久钳 0；
+ *  deathsByReason/clearTypes 的 value 同查——字符串混入会在图鉴求和时拼接，
+ *  永久污染解锁计数（2026-11-13 审查）。 */
 export function restoreProgress(levels: unknown): boolean {
   if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return false;
   const src = levels as Record<string, unknown>;
   const okBool = (v: unknown) => typeof v === 'boolean';
-  const okNum = (v: unknown) => typeof v === 'number';
+  const okNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
   const okMap = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const okCounts = (v: unknown) => okMap(v) && Object.values(v as Record<string, unknown>).every(okNum);
   for (const k of Object.keys(src)) {
     const r = src[k];
     if (!okMap(r)) return false;
@@ -142,9 +146,13 @@ export function restoreProgress(levels: unknown): boolean {
     if ('zeroDone' in v && !okBool(v.zeroDone)) return false;
     if ('parDone' in v && !okBool(v.parDone)) return false;
     if ('attempts' in v && !okNum(v.attempts)) return false;
-    if ('deathsByReason' in v && !okMap(v.deathsByReason)) return false;
-    if ('clearTypes' in v && !okMap(v.clearTypes)) return false;
+    if ('deathsByReason' in v && !okCounts(v.deathsByReason)) return false;
+    if ('clearTypes' in v && !okCounts(v.clearTypes)) return false;
   }
-  localStorage.setItem(KEY, JSON.stringify({ levels: src }));
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ levels: src }));
+  } catch {
+    return false; // 配额满/隐私模式写失败：未落库不算导入成功，UI 报错而非虚报
+  }
   return true;
 }
