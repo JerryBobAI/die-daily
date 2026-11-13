@@ -10,6 +10,7 @@
   },
   "main": "electron/main.cjs",
   "dependencies": {
+    "fflate": "^0.8.3",
     "gifenc": "^1.0.3",
     "pixi.js": "^8.6.6",
     "planck": "^1.1.0"

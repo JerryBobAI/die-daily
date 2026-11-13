@@ -167,20 +167,24 @@ export class Game {
       if (!document.hidden) this.audio.unlock();
     });
     this.settingsUi = mountSettings(host, this.audio, {
-      // P1-6：选关下拉只进开发模式（?debug=1）——正式玩家两条解锁通道并存必走短的，
-      // 正式解锁走 P0-2 进度系统（当前 20 关线性开放，等进度语义扩了再接）
-      levels: opts?.debug ? LEVELS.map((l) => l.name) : undefined,
-      onLevelSelect: opts?.debug
-        ? (i) => {
-            this.audio.unlock();
-            this.loadLevel(i);
-            this.deaths = 0;
-            this.deathShot = null;
-          }
-        : undefined,
+      // P1-6 原设计选关只进 ?debug=1；2026-11-13 用户裁决：测试期常显全部关卡，
+      // 便于逐关感受/验证合理性——发布前（ship-html-game）须收窄回 debug-only 或进度解锁
+      levels: LEVELS.map((l) => l.name),
+      onLevelSelect: (i) => {
+        this.audio.unlock();
+        this.loadLevel(i);
+        this.deaths = 0;
+        this.deathShot = null;
+      },
+      getLevel: () => this.levelIndex,
       onShakeToggle: (v) => {
         this.shakeEnabled = v;
         if (!v) this.trauma = 0;
+      },
+      // 清档=全新档回第 1 关：默认启动是今日关（main.ts P2-9），刷新不等于从头
+      onResetProgress: () => {
+        this.audio.unlock();
+        this.restartAll(); // loadLevel(0) + deaths=0 + deathShot=null
       },
     });
     if (opts?.manual) {

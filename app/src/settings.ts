@@ -1,9 +1,10 @@
 /**
- * 设置面板：右上角齿轮按钮 → 弹出音频开关（背景音/车声/音效）+ 保存目录 + 关卡下拉。
+ * 设置面板：右上角齿轮按钮 → 弹出音频开关（背景音/车声/音效）+ DEX/LEVEL/进度导入导出/保存目录/重置。
  * DOM overlay（z-index 高于死亡/通关卡），偏好 localStorage 持久化；音频未解锁时改偏好、unlock 后生效。
  */
 import { artifactDirState, prepareArtifactTarget, saveArtifact } from './savefile';
-import { exportProgress } from './progress';
+import { clearProgress } from './progress';
+import { buildExportZip, importArchiveZip } from './exportzip';
 import {
   DEX_ENTRIES,
   DEX_LOCKED_HINT,
@@ -54,6 +55,7 @@ const ROW_ICONS: Record<string, string> = {
   progress: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/>',
   dex: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
   trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
   level: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>',
 };
 
@@ -396,10 +398,10 @@ function mountGallery(
     card.appendChild(grid);
   };
 
-  // 面板入口行：无埋点数据先藏（不空跑）；齿轮 open 时重判（数据会话内增长）
+  // 面板入口行：常显（2026-11-13 用户裁决：DEX 入口不依赖进度——空档看不到入口则收集钩子
+  // 对新玩家失效；此前「无埋点先藏」会让全新设备/刚重置的设备不知道有图鉴可收集）
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
-  row.style.display = cfg.tabs.some((t) => t.hasData()) ? 'flex' : 'none';
   const name = document.createElement('span');
   name.appendChild(rowIcon(cfg.iconKey));
   name.appendChild(document.createTextNode(cfg.label));
@@ -429,7 +431,13 @@ function mountGallery(
 export function mountSettings(
   host: HTMLElement,
   audio: { setBgm: (v: boolean) => void; setEngineOn: (v: boolean) => void; setSfx: (v: boolean) => void },
-  opts?: { levels?: string[]; onLevelSelect?: (i: number) => void; onShakeToggle?: (v: boolean) => void },
+  opts?: {
+    levels?: string[];
+    onLevelSelect?: (i: number) => void;
+    getLevel?: () => number; // 当前关（下拉高亮与触发按钮文字；跳关/RESET 后重开面板即刷新）
+    onShakeToggle?: (v: boolean) => void;
+    onResetProgress?: () => void;
+  },
 ) {
   const prefs = loadPrefs();
   audio.setBgm(prefs.bgm);
@@ -452,7 +460,8 @@ export function mountSettings(
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;top:42px;right:10px;z-index:20;background:#fff;border:3px solid #111;border-radius:12px;' +
-    'padding:14px;display:none;flex-direction:column;gap:10px;min-width:190px;box-shadow:0 8px 24px rgba(0,0,0,.18);';
+    'padding:14px;display:none;flex-direction:column;gap:10px;min-width:190px;box-shadow:0 8px 24px rgba(0,0,0,.18);' +
+    'max-height:calc(100vh - 52px);overflow-y:auto;'; // 矮屏（手机横屏）面板超视口会裁掉底部行——限高滚动（top42+底余量10）
   host.appendChild(panel);
 
   const mkRow = (label: string, key: keyof Prefs) => {
@@ -499,66 +508,6 @@ export function mountSettings(
     hint.textContent = 'NO SOUND? FLIP THE MUTE SWITCH';
     hint.style.cssText = `font:700 11px/1.4 ${UI_FONT};color:#8a6d1f;letter-spacing:0.5px;max-width:190px;`;
     panel.appendChild(hint);
-  }
-
-  // 保存目录：显示落点状态；点「授权」在手势内补目录权限/弹选择器（Chrome 重载会收权，
-  // 保存时权限没批会兜底落浏览器下载目录——这里给用户主动自救入口）
-  {
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
-    const name = document.createElement('span');
-    name.appendChild(rowIcon('folder'));
-    name.appendChild(document.createTextNode('SAVE FOLDER'));
-    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
-    const btn = document.createElement('div');
-    btn.style.cssText =
-      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;user-select:none;min-width:44px;text-align:center;`;
-    const paint = () => {
-      const st = artifactDirState();
-      btn.textContent = st === 'ok' ? 'OK' : st === 'none' ? 'GRANT' : 'N/A';
-      const bad = st !== 'ok';
-      btn.style.background = bad ? '#fff' : '#111';
-      btn.style.color = bad ? '#b3261e' : '#fff';
-    };
-    btn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      if (artifactDirState() === 'unsupported') return;
-      void prepareArtifactTarget().then(paint); // 手势内补权限/选目录
-    });
-    paint();
-    row.appendChild(name);
-    row.appendChild(btn);
-    panel.appendChild(row);
-  }
-
-  // P1-5 埋点导出：进度/尝试/死因 JSON 落盘——日后上发布平台换上报时字段口径不变
-  {
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
-    const name = document.createElement('span');
-    name.appendChild(rowIcon('progress'));
-    name.appendChild(document.createTextNode('PROGRESS'));
-    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
-    const btn = document.createElement('div');
-    btn.style.cssText =
-      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;user-select:none;min-width:44px;text-align:center;`;
-    btn.textContent = 'EXPORT';
-    btn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      void prepareArtifactTarget().then(() => {
-        const d = new Date();
-        const p = (n: number) => String(n).padStart(2, '0');
-        void saveArtifact(
-          `diedaily-progress-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`,
-          exportProgress(),
-        );
-        btn.textContent = '✓ SAVED';
-        setTimeout(() => { btn.textContent = 'EXPORT'; }, 1100);
-      });
-    });
-    row.appendChild(name);
-    row.appendChild(btn);
-    panel.appendChild(row);
   }
 
   // 图鉴单入口两 tab（2026-11-13 用户裁决：DEATH/CLEAR 合并——通关惊险类型稀有，
@@ -639,53 +588,269 @@ export function mountSettings(
       },
     ],
   });
-  const dexRow = gallery.row;
-
-  // 关卡下拉（原顶栏 DEBUG 列表迁入）：选择即跳关，面板收起
+  // 关卡选择（2026-11-13 用户裁决常显；原生 <select> 的弹层是浏览器 UI 控不住高度，
+  // 30 项扑满屏——改自绘弹层：最多 10 行滚动，矮屏 40vh 再收窄；当前关高亮 + 打开即滚动定位）
+  let levelPop: { el: HTMLElement; close(): void } | null = null;
   if (opts?.levels?.length && opts.onLevelSelect) {
+    const F = UI_FONT;
+    const ITEM_H = 34; // 行高 ≥ 移动端触达下限（30px，2026-11-13 反馈）；10 行 = 340px 封顶
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
     const name = document.createElement('span');
     name.appendChild(rowIcon('level'));
     name.appendChild(document.createTextNode('LEVEL'));
-    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
-    const sel = document.createElement('select');
-    sel.style.cssText = `font:700 12px/1 ${UI_FONT};padding:6px 8px;border:2px solid #111;border-radius:7px;background:#fff;color:#111;cursor:pointer;max-width:120px;`;
+    name.style.cssText = `font:700 13px/1 ${F};color:#111;letter-spacing:1px;`;
+    const btn = document.createElement('div');
+    btn.dataset.levelTrigger = '1'; // 验收脚本定位用
+    btn.style.cssText =
+      `font:700 12px/1 ${F};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;` +
+      'user-select:none;text-align:center;background:#fff;color:#111;max-width:120px;' +
+      'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+
+    // 弹层：独立 fixed（面板内塞 10 行会把面板撑高——同样的问题换个地方）；
+    // z-25：高于面板(20)低于图鉴(30)；max-height 双保险=矮屏自动少显示几行
+    const pop = document.createElement('div');
+    pop.dataset.levelList = '1'; // 验收脚本定位用
+    pop.style.cssText =
+      'position:fixed;right:10px;z-index:25;display:none;flex-direction:column;gap:2px;' +
+      'background:#fff;border:3px solid #111;border-radius:12px;padding:6px;min-width:210px;' +
+      `max-height:min(${ITEM_H * 10}px, 40vh);overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.18);`;
+    pop.addEventListener('pointerdown', (e) => e.stopPropagation()); // 滚动/点空白不外泄成面板收起
+
+    const items: HTMLDivElement[] = [];
+    const cur = () => Math.max(0, Math.min(opts.levels!.length - 1, opts.getLevel?.() ?? 0));
+    const refresh = () => {
+      const c = cur();
+      btn.textContent = `${c + 1} ${opts.levels![c]}`; // 触发按钮=当前关（打开面板时刷新）
+      items.forEach((it, i) => {
+        it.style.background = i === c ? '#111' : '#fff';
+        it.style.color = i === c ? '#fff' : '#111';
+      });
+    };
     opts.levels.forEach((lv, i) => {
-      const o = document.createElement('option');
-      o.value = String(i);
-      o.textContent = `${i + 1} ${lv}`;
-      sel.appendChild(o);
+      const it = document.createElement('div');
+      it.dataset.levelItem = String(i); // 验收脚本定位用
+      it.textContent = `${i + 1} ${lv}`;
+      it.style.cssText =
+        `font:700 12px/1 ${F};padding:0 10px;height:${ITEM_H}px;border-radius:7px;cursor:pointer;` +
+        'display:flex;align-items:center;white-space:nowrap;flex:none;';
+      it.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        popOpen = false;
+        pop.style.display = 'none';
+        open = false;
+        sync();
+        opts.onLevelSelect!(i);
+        refresh(); // onLevelSelect 内 loadLevel 同步完成，立即回填按钮与高亮
+      });
+      items.push(it);
+      pop.appendChild(it);
     });
-    sel.addEventListener('pointerdown', (e) => e.stopPropagation()); // 别触发面板外收起
-    sel.addEventListener('change', () => {
+    let popOpen = false;
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      popOpen = !popOpen;
+      if (popOpen) {
+        pop.style.display = 'flex'; // 先显示才能量实际高度
+        refresh();
+        // 矮屏 LEVEL 行可能贴面板底（面板自身已限高滚动）：top 夹在视口内上提，
+        // 下限 42 不与齿轮重叠；scrollTop 只滚弹层自身（scrollIntoView 会连滚面板）
+        const top = Math.max(42, Math.min(row.getBoundingClientRect().bottom + 6, innerHeight - pop.offsetHeight - 10));
+        pop.style.top = `${top}px`;
+        const it = items[cur()];
+        pop.scrollTop = it.offsetTop - (pop.clientHeight - it.offsetHeight) / 2; // 当前关滚到中央
+      } else {
+        pop.style.display = 'none';
+      }
+    });
+    refresh();
+    row.appendChild(name);
+    row.appendChild(btn);
+    panel.appendChild(row);
+    host.appendChild(pop);
+    levelPop = { el: pop, close: () => { popOpen = false; pop.style.display = 'none'; } };
+  }
+
+  // 进度导出/导入（P1-5 口径：日后上发布平台换上报时字段不变）。
+  // 导出=JSON+图鉴照片 ZIP；导入=选回导出包快照覆盖——系统文件对话框即强确认，不加弹层。
+  // 按钮空闲态用 icon（2026-11-13 用户裁决：省空间+语言中立），反馈态短暂回文字；title 保桌面可发现性
+  {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
+    const name = document.createElement('span');
+    name.appendChild(rowIcon('progress'));
+    name.appendChild(document.createTextNode('PROGRESS'));
+    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display:flex;gap:4px;';
+    const mkBtn = () => {
+      const b = document.createElement('div');
+      // 方钮贴 closeBtn 触达标准：总宽 72 与文字按钮(RESET)精确等宽；垂直 padding 5 与文字按钮等高（28px）
+      b.style.cssText =
+        `font:700 12px/1 ${UI_FONT};padding:5px 8px;border:2px solid #111;border-radius:7px;cursor:pointer;` +
+        'user-select:none;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;';
+      return b;
+    };
+    const btnIcon = (body: string) =>
+      `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block">${body}</svg>`;
+    const TRAY = '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'; // 下载/上传共用托盘
+    const EXPORT_ICON = btnIcon(`${TRAY}<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>`);
+    const IMPORT_ICON = btnIcon(`${TRAY}<polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>`);
+    const expBtn = mkBtn();
+    expBtn.dataset.exportBtn = '1'; // 验收脚本定位用
+    expBtn.title = 'EXPORT BACKUP (ZIP)';
+    expBtn.innerHTML = EXPORT_ICON;
+    expBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      void prepareArtifactTarget().then(() => {
+        const d = new Date();
+        const p = (n: number) => String(n).padStart(2, '0');
+        void saveArtifact(
+          `diedaily-export-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.zip`,
+          new Blob([buildExportZip().buffer as ArrayBuffer], { type: 'application/zip' }), // fflate 返回 ArrayBufferLike，运行时恒为 ArrayBuffer
+        );
+        expBtn.textContent = '✓ SAVED';
+        setTimeout(() => { expBtn.innerHTML = EXPORT_ICON; }, 1100);
+      });
+    });
+    const impBtn = mkBtn();
+    impBtn.dataset.importBtn = '1'; // 验收脚本定位用
+    impBtn.title = 'IMPORT BACKUP';
+    impBtn.innerHTML = IMPORT_ICON;
+    const fileIn = document.createElement('input');
+    fileIn.type = 'file';
+    fileIn.accept = '.zip,application/zip';
+    fileIn.style.display = 'none';
+    fileIn.addEventListener('change', () => {
+      const f = fileIn.files?.[0];
+      fileIn.value = ''; // 同文件重选也要触发 change
+      if (!f) return;
+      void f.arrayBuffer().then(
+        (buf) => {
+          try {
+            const r = importArchiveZip(new Uint8Array(buf));
+            impBtn.textContent = `✓ ${r.levels}LV ${r.photos}P`;
+          } catch (err) {
+            console.warn('[diedaily] import rejected', err);
+            impBtn.textContent = '✗ BAD FILE';
+          }
+          setTimeout(() => { impBtn.innerHTML = IMPORT_ICON; }, 1500);
+        },
+        () => {
+          impBtn.textContent = '✗ BAD FILE';
+          setTimeout(() => { impBtn.innerHTML = IMPORT_ICON; }, 1500);
+        },
+      );
+    });
+    impBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      fileIn.click(); // 手势内触发系统文件选择（transient activation 窗口）
+    });
+    btns.appendChild(expBtn);
+    btns.appendChild(impBtn);
+    host.appendChild(fileIn);
+    row.appendChild(name);
+    row.appendChild(btns);
+    panel.appendChild(row);
+  }
+
+  // 保存目录：显示落点状态；点「授权」在手势内补目录权限/弹选择器（Chrome 重载会收权，
+  // 保存时权限没批会兜底落浏览器下载目录——这里给用户主动自救入口）
+  {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
+    const name = document.createElement('span');
+    name.appendChild(rowIcon('folder'));
+    name.appendChild(document.createTextNode('SAVE FOLDER'));
+    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
+    const btn = document.createElement('div');
+    btn.style.cssText =
+      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;user-select:none;min-width:44px;text-align:center;`;
+    const paint = () => {
+      const st = artifactDirState();
+      btn.textContent = st === 'ok' ? 'OK' : st === 'none' ? 'GRANT' : 'N/A';
+      const bad = st !== 'ok';
+      btn.style.background = bad ? '#fff' : '#111';
+      btn.style.color = bad ? '#b3261e' : '#fff';
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (artifactDirState() === 'unsupported') return;
+      void prepareArtifactTarget().then(paint); // 手势内补权限/选目录
+    });
+    paint();
+    row.appendChild(name);
+    row.appendChild(btn);
+    panel.appendChild(row);
+  }
+
+  // 重置进度（2026-11-13 用户需求：游戏内清档入口——正式玩家没有 DevTools）。
+  // 两段式确认：首点变 SURE?（红底白字），限时再点才执行——误触成本是整档没了；
+  // 不用 confirm()：移动端系统弹窗体验差，也和面板自制风格割裂
+  {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
+    const name = document.createElement('span');
+    name.appendChild(rowIcon('trash'));
+    name.appendChild(document.createTextNode('RESET DATA'));
+    name.style.cssText = `font:700 13px/1 ${UI_FONT};color:#111;letter-spacing:1px;`;
+    const btn = document.createElement('div');
+    btn.dataset.resetData = '1'; // 验收脚本定位用
+    btn.style.cssText =
+      `font:700 12px/1 ${UI_FONT};padding:6px 12px;border:2px solid #111;border-radius:7px;cursor:pointer;` +
+      'user-select:none;min-width:44px;text-align:center;background:#fff;color:#b3261e;';
+    const paintIdle = () => {
+      btn.textContent = 'RESET';
+      btn.style.background = '#fff';
+      btn.style.color = '#b3261e';
+    };
+    let armed = false;
+    let confirmTimer = 0;
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (!armed) {
+        armed = true;
+        btn.textContent = 'SURE?';
+        btn.style.background = '#b3261e';
+        btn.style.color = '#fff';
+        confirmTimer = window.setTimeout(() => { armed = false; paintIdle(); }, 1600); // 超时自动解除武装
+        return;
+      }
+      window.clearTimeout(confirmTimer);
+      armed = false;
+      clearProgress();
+      deathShots.clear();
+      clearShots.clear();
+      opts?.onResetProgress?.();
+      gallery.close();
       open = false;
       sync();
-      opts.onLevelSelect!(Number(sel.value));
+      paintIdle();
     });
+    paintIdle();
     row.appendChild(name);
-    row.appendChild(sel);
+    row.appendChild(btn);
     panel.appendChild(row);
   }
 
   let open = false;
   const sync = () => {
     panel.style.display = open ? 'flex' : 'none';
+    if (!open) levelPop?.close(); // 面板收起，关卡弹层必关（不悬空挂着）
   };
   gear.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     open = !open;
-    // 入口显隐每次打开面板重判：数据是会话内增长（真死满阈值后同会话内即可见图鉴），
-    // mount 时一次性求值会让新数据永远看不见（headless 验收实锤）
-    if (open) {
-      // 入口按「任一 tab 有数据」显隐（tab 本身恒显——没数据的 tab 也给看 ??? 槽位=收集钩子）
-      dexRow.style.display = hasDexData() || hasCleardexData() ? 'flex' : 'none';
-    }
     sync();
   });
-  // 点面板外收起（捕获阶段，避免与游戏输入互扰）
+  // 点面板外收起（捕获阶段，避免与游戏输入互扰）；关卡弹层内点击不算「面板外」
   document.addEventListener('pointerdown', (e) => {
-    if (open && !panel.contains(e.target as Node) && e.target !== gear) {
+    if (
+      open &&
+      !panel.contains(e.target as Node) &&
+      e.target !== gear &&
+      !(levelPop && levelPop.el.contains(e.target as Node))
+    ) {
       open = false;
       sync();
     }
