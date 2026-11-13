@@ -114,3 +114,37 @@ export function exportProgress(): string {
 export function getAllRecords(): Record<string, LevelRecord> {
   return load().levels;
 }
+
+/** 清空全部进度（设置面板 RESET DATA 用）：成绩/埋点/图鉴计数一并归零，全新档。 */
+export function clearProgress(): void {
+  localStorage.removeItem(KEY);
+}
+
+/** 恢复进度（导入 ZIP 用）：整体覆盖=快照语义。先全量校验再写——坏包整体拒绝，
+ *  不留半包（半包比没档更难排查）。返回 false=数据不合法未写入。
+ *  成绩/埋点字段全部可选缺失：纯埋点关（recordAttempt/recordDeath 先于通关写入）
+ *  本来就只有 attempts——缺失=未设定，与运行态一致（recordClear 的 ?? 兜底）；
+ *  存在的字段必须类型合法（手改坏包仍拒）。2026-11-13 实锤：导出器原样吐纯
+ *  埋点关，旧版必填校验把自家包拒成 BAD FILE。 */
+export function restoreProgress(levels: unknown): boolean {
+  if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return false;
+  const src = levels as Record<string, unknown>;
+  const okBool = (v: unknown) => typeof v === 'boolean';
+  const okNum = (v: unknown) => typeof v === 'number';
+  const okMap = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
+  for (const k of Object.keys(src)) {
+    const r = src[k];
+    if (!okMap(r)) return false;
+    const v = r as Record<string, unknown>;
+    if ('cleared' in v && !okBool(v.cleared)) return false;
+    if ('bestDeaths' in v && !okNum(v.bestDeaths)) return false;
+    if ('bestTime' in v && !okNum(v.bestTime)) return false;
+    if ('zeroDone' in v && !okBool(v.zeroDone)) return false;
+    if ('parDone' in v && !okBool(v.parDone)) return false;
+    if ('attempts' in v && !okNum(v.attempts)) return false;
+    if ('deathsByReason' in v && !okMap(v.deathsByReason)) return false;
+    if ('clearTypes' in v && !okMap(v.clearTypes)) return false;
+  }
+  localStorage.setItem(KEY, JSON.stringify({ levels: src }));
+  return true;
+}

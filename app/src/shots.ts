@@ -49,6 +49,10 @@ export interface ShotStore {
   best(slot: string): Shot | null;
   /** 是否有任何照片（决定图鉴入口显隐）。 */
   any(): boolean;
+  /** 清空全部照片（设置面板 RESET DATA 用，与进度归零同步）。 */
+  clear(): void;
+  /** 恢复某槽位照片（导入 ZIP 用）：替换式快照语义，绕过 save 的 cap/踢图逻辑。 */
+  restore(slot: string, shots: { img: string; speed: number; level: number }[]): void;
 }
 
 export function makeShotStore(key: string, cap: number): ShotStore {
@@ -100,6 +104,19 @@ export function makeShotStore(key: string, cap: number): ShotStore {
     },
     any() {
       return Object.keys(load()).length > 0;
+    },
+    clear() {
+      localStorage.removeItem(key);
+    },
+    restore(slot, shots) {
+      const data = load();
+      if (shots.length === 0) delete data[slot];
+      else data[slot] = shots;
+      try {
+        localStorage.setItem(key, JSON.stringify(data));
+      } catch {
+        // 配额满静默：恢复是增强不是核心
+      }
     },
   };
   return store;
