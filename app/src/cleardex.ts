@@ -87,7 +87,7 @@ export function collectClearTypes(): Record<string, number> {
   return totals;
 }
 
-/** 是否有通关图鉴埋点数据（决定入口显隐，与 hasDexData 同口径） */
+/** 是否有通关图鉴埋点数据（图鉴默认 tab 落点判定，与 hasDexData 同口径；入口已常显） */
 export function hasCleardexData(): boolean {
   const levels = getAllRecords();
   return Object.keys(levels).some((k) => levels[k].clearTypes !== undefined);

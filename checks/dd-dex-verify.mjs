@@ -283,14 +283,16 @@ ok('B2 徽章亮（ALL DEATHS COLLECTED）', dexB.badge === '★ ALL DEATHS COLL
 ok('B3 四卡全解锁、计数×6==localStorage', DEX_KEYS.every((r) => dexB.byReason[r] && dexB.byReason[r].name !== '???' && dexB.byReason[r].num === '×6'));
 await page.screenshot({ path: '/tmp/dd-dex-B.png' });
 
-// ---------- 场景 C：无数据隐藏（清档→无 DEATHDEX 入口） ----------
+// ---------- 场景 C：无数据入口仍可见（2026-11-13 用户裁决常显：空档看不到入口则收集钩子对新玩家失效） ----------
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}?level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 const openedC = await openDex();
-ok('C1 无数据→无 DEATHDEX 入口', openedC === false);
+ok('C1 无数据→DEX 入口仍可见可开（常显裁决）', openedC === true);
 const layerDisplay = await page.evaluate(() => document.querySelector('[data-dex]')?.style.display);
-ok('C2 图鉴浮层未被打开', layerDisplay !== 'flex');
+ok('C2 无数据→图鉴浮层正常打开', layerDisplay === 'flex');
+const dexC = await readDex();
+ok('C3 无数据→锁定卡不剧透（名位空，同 A2 口径）', DEX_KEYS.every((r) => dexC.byReason[r] && dexC.byReason[r].name === ''));
 await page.screenshot({ path: '/tmp/dd-dex-C.png' });
 
 console.log(`\n${fails === 0 ? 'ALL PASS' : `FAIL ×${fails}`}   截图: /tmp/dd-dex-A.png /tmp/dd-dex-A-photo.png /tmp/dd-dex-album.png /tmp/dd-dex-B.png /tmp/dd-dex-C.png`);

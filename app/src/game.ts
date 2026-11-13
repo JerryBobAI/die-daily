@@ -293,7 +293,7 @@ export class Game {
     this.state = 'playing';
     this.timer = 0;
     this.levelTime = 0;
-    // deathShot 不在这里清：同关重开要保留死亡照（死亡卡用）；换关时机（nextLevel/restartAll/DEBUG 选关）各自清
+    // deathShot 不在这里清：同关重开要保留死亡照（死亡卡用）；换关时机（nextLevel/restartAll/LEVEL 下拉选关）各自清
     this.clearShot = null; // 通关照按尝试重置：新尝试的结算卡不嵌上一次的碰旗画面
     this.freezePhysics = false; // 从死亡定格恢复
     // 重开即收起死亡定格大图（死亡照只归死亡卡）

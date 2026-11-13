@@ -93,7 +93,7 @@ interface GalleryTab {
   badge(): { text: string; done: boolean };
   slots(): GallerySlot[];
   emptyHint: string; // 空相册文案
-  hasData(): boolean; // 入口显隐（任一 tab 有数据即显示入口）
+  hasData(): boolean; // 默认 tab 落点（首个有数据的 tab）；入口本身已常显（2026-11-13 裁决）
 }
 
 interface GalleryCfg {
@@ -113,7 +113,7 @@ function mountGallery(
   panel: HTMLElement,
   collapse: () => void,
   cfg: GalleryCfg,
-): { row: HTMLDivElement; open(): void; close(): void } {
+): { row: HTMLDivElement; open(): void; close(): void; isOpen(): boolean } {
   const F = UI_FONT;
 
   // 图鉴总览层
@@ -425,7 +425,7 @@ function mountGallery(
   row.appendChild(btn);
   panel.appendChild(row);
 
-  return { row, open, close };
+  return { row, open, close, isOpen: () => layer.style.display === 'flex' };
 }
 
 export function mountSettings(
@@ -590,7 +590,7 @@ export function mountSettings(
   });
   // 关卡选择（2026-11-13 用户裁决常显；原生 <select> 的弹层是浏览器 UI 控不住高度，
   // 30 项扑满屏——改自绘弹层：最多 10 行滚动，矮屏 40vh 再收窄；当前关高亮 + 打开即滚动定位）
-  let levelPop: { el: HTMLElement; close(): void } | null = null;
+  let levelPop: { el: HTMLElement; close(): void; refresh(): void } | null = null;
   if (opts?.levels?.length && opts.onLevelSelect) {
     const F = UI_FONT;
     const ITEM_H = 34; // 行高 ≥ 移动端触达下限（30px，2026-11-13 反馈）；10 行 = 340px 封顶
@@ -668,7 +668,13 @@ export function mountSettings(
     row.appendChild(btn);
     panel.appendChild(row);
     host.appendChild(pop);
-    levelPop = { el: pop, close: () => { popOpen = false; pop.style.display = 'none'; } };
+    levelPop = {
+      el: pop,
+      close: () => { popOpen = false; pop.style.display = 'none'; },
+      refresh, // 面板重开时回填当前关号（gear open 分支调用——通关进下一关后按钮不得滞留旧关）
+    };
+    // 视口变化（旋转/iOS 地址栏收起）弹层 top 即失准：直接收起，悬空错位比多一次点击伤
+    window.addEventListener('resize', () => { levelPop?.close(); });
   }
 
   // 进度导出/导入（P1-5 口径：日后上发布平台换上报时字段不变）。
@@ -705,9 +711,12 @@ export function mountSettings(
       void prepareArtifactTarget().then(() => {
         const d = new Date();
         const p = (n: number) => String(n).padStart(2, '0');
+        // 文件名带 HHMMSS（与 savefile artifactName 同口径）：只到日期的话，同日二次
+        // 导出经授权目录路由 getFileHandle({create:true}) 是覆盖写——唯一备份被静默冲掉
         void saveArtifact(
-          `diedaily-export-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.zip`,
+          `diedaily-export-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.zip`,
           new Blob([buildExportZip().buffer as ArrayBuffer], { type: 'application/zip' }), // fflate 返回 ArrayBufferLike，运行时恒为 ArrayBuffer
+          { skipShare: true }, // 备份走目录/下载：触屏上分享面板会抢在授权目录前拦截，SAVE FOLDER 显示 OK 纯误导
         );
         expBtn.textContent = '✓ SAVED';
         setTimeout(() => { expBtn.innerHTML = EXPORT_ICON; }, 1100);
@@ -725,6 +734,13 @@ export function mountSettings(
       const f = fileIn.files?.[0];
       fileIn.value = ''; // 同文件重选也要触发 change
       if (!f) return;
+      if (f.size > 64 * 1024 * 1024) {
+        // 自家包最大几 MB：64MB 上限挡解压炸弹（unzipSync 全量解压在先、校验在后，
+        // 无闸的大包能同步打爆内存——只有用户自选文件这一入口，属自伤面防御）
+        impBtn.textContent = '✗ TOO BIG';
+        setTimeout(() => { impBtn.innerHTML = IMPORT_ICON; }, 1500);
+        return;
+      }
       void f.arrayBuffer().then(
         (buf) => {
           try {
@@ -787,6 +803,7 @@ export function mountSettings(
   // 重置进度（2026-11-13 用户需求：游戏内清档入口——正式玩家没有 DevTools）。
   // 两段式确认：首点变 SURE?（红底白字），限时再点才执行——误触成本是整档没了；
   // 不用 confirm()：移动端系统弹窗体验差，也和面板自制风格割裂
+  let resetDisarm: () => void = () => {}; // sync() 收起面板时调用——武装置零（见下）
   {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:14px;';
@@ -806,6 +823,12 @@ export function mountSettings(
     };
     let armed = false;
     let confirmTimer = 0;
+    const disarm = () => {
+      window.clearTimeout(confirmTimer);
+      armed = false;
+      paintIdle();
+    };
+    resetDisarm = () => disarm();
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (!armed) {
@@ -813,7 +836,7 @@ export function mountSettings(
         btn.textContent = 'SURE?';
         btn.style.background = '#b3261e';
         btn.style.color = '#fff';
-        confirmTimer = window.setTimeout(() => { armed = false; paintIdle(); }, 1600); // 超时自动解除武装
+        confirmTimer = window.setTimeout(disarm, 1600); // 超时自动解除武装
         return;
       }
       window.clearTimeout(confirmTimer);
@@ -836,13 +859,36 @@ export function mountSettings(
   let open = false;
   const sync = () => {
     panel.style.display = open ? 'flex' : 'none';
-    if (!open) levelPop?.close(); // 面板收起，关卡弹层必关（不悬空挂着）
+    if (!open) {
+      levelPop?.close(); // 面板收起，关卡弹层必关（不悬空挂着）
+      resetDisarm(); // RESET 武装同步解除：两段确认不得跨「收起-重开」拼接成单次误触
+    }
   };
   gear.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     open = !open;
     sync();
+    if (open) levelPop?.refresh(); // 面板重开刷新关号：通关进下一关后按钮不得滞留旧关
   });
+  // 面板/弹层/图鉴是模态 UI：打开时键盘全拦截（捕获阶段拦在 Input 的 window keydown
+  // 之前）——方向键/Space 不驾车，Escape 逐层收（自绘弹层替换原生 select 后丢了原生
+  // ESC 收起，此前 Escape 会直接触发「死亡立即重开」，UI 与游戏输入互相穿透）
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const popVisible = levelPop?.el.style.display === 'flex';
+      if (!open && !popVisible && !gallery.isOpen()) return;
+      e.stopPropagation();
+      if (e.key !== 'Escape') return;
+      if (popVisible) levelPop?.close();
+      else if (gallery.isOpen()) gallery.close();
+      else {
+        open = false;
+        sync();
+      }
+    },
+    true,
+  );
   // 点面板外收起（捕获阶段，避免与游戏输入互扰）；关卡弹层内点击不算「面板外」
   document.addEventListener('pointerdown', (e) => {
     if (

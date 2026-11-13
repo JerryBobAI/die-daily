@@ -187,13 +187,16 @@ async function tryShare(name: string, blob: Blob): Promise<boolean> {
  * 'dir'=写入选定目录；'download'=回退浏览器默认下载。
  * 不弹选择器/不请求授权（那些需要手势的事归 prepareArtifactTarget）——这里只查
  * queryPermission（granted 即写），异步补下载链路无手势也工作。
+ * opts.skipShare：跳过分享面板（备份 ZIP 用——触屏上先授权 SAVE FOLDER 又弹分享
+ * 面板两步 UI 自相矛盾，授权目录永远收不到文件；分享直达相册留给照片/视频）。
  */
 export async function saveArtifact(
   name: string,
   src: Blob | string,
+  opts?: { skipShare?: boolean },
 ): Promise<'share' | 'dir' | 'download'> {
   const blob = await toBlob(src);
-  if (await tryShare(name, blob)) {
+  if (!opts?.skipShare && (await tryShare(name, blob))) {
     routeCb?.('share', name);
     return 'share';
   }

@@ -67,7 +67,7 @@ export function collectDeaths(): Record<string, number> {
   return totals;
 }
 
-/** 是否有 P1-5 埋点数据（任一 level 真实记过死因）——决定图鉴入口显隐 */
+/** 是否有 P1-5 埋点数据（任一 level 真实记过死因）——图鉴默认 tab 落点判定（入口已常显） */
 export function hasDexData(): boolean {
   const levels = getAllRecords();
   return Object.keys(levels).some((k) => levels[k].deathsByReason !== undefined);
