@@ -369,7 +369,7 @@ export class Game {
     switch (this.state) {
       case 'playing': {
         this.levelTime += dt;
-        this.play.drive(this.input.throttleLeft, this.input.throttleRight);
+        this.play.drive(this.input.throttleLeft, this.input.throttleRight, this.input.hopIntent);
         this.play.step(dt);
         this.audio.setEngine(this.play.bike.rearWheel.getAngularVelocity(), this.input.throttleRight);
         const land = this.play.consumeLanding();
@@ -395,7 +395,7 @@ export class Game {
           const sy = this.H / 2 - (stunt.y - this.cam.y) * this.ppm;
           this.fx.stuntText(sx, sy, stunt.kind);
         }
-        this.play.updateHeadDrag(dt); // 头拖行计时：置 pendingSpike 供 consumeDeath 消费（先于 consumeDeath）
+        this.play.updateHeadDrag(dt); // 头拖行计时：置 pendingHead 供 consumeDeath 消费（先于 consumeDeath）
         let death = this.play.consumeDeath();
         if (!death && this.play.updateFlipTimer(dt)) {
           const p = this.play.bike.chassis.getPosition();
@@ -509,13 +509,14 @@ export class Game {
     this.timer = 0;
     this.deathShot = null;
     // 抓帧时刻按死法定制：尖刺=爆闪正盛；头拖行=短档（头已着地，体感收紧到 ~0.6s）；
-    // 人车分离=ragdoll 抛至最高点翻滚最扭曲；坠落=车出屏坑口残影
+    // 人车分离=ragdoll 抛至最高点翻滚最扭曲；坠落=车出屏坑口残影；
+    // stunt（flip/head 分流而来）沿用特技抛飞节奏——THE AIRTIME WAS GREAT 要拍到 airtime
     this.deathShotAt =
       d.reason === 'spike'
         ? C.DEATH_SHOT_SPIKE
         : d.reason === 'head'
           ? C.DEATH_SHOT_HEAD
-          : d.reason === 'flip'
+          : d.reason === 'flip' || d.reason === 'stunt'
             ? C.DEATH_SHOT_FLIP
             : C.DEATH_SHOT_FALL;
     this.lastDeath = { reason: d.reason, point: d.point };
@@ -636,7 +637,7 @@ export class Game {
     // 图吃掉 title/hint/按钮之外的全部空间；抓帧图比例恒=屏比例，contain 框贴内容无白边。
     const el = document.createElement('div');
     el.style.cssText =
-      'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;' +
+      'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;touch-action:none;' +
       'padding:14px 0 calc(env(safe-area-inset-bottom, 0px) + 10px);';
     // LEVEL CLEAR 标题退役：画面里已有 CLEAR 绿章斜盖（手机上两处重复，2026-11-12 用户反馈）
     // 照片贴图布局（mountCardPhoto）：wrap=可用区，img 尺寸 JS 精确对齐照片比例，零 contain 留白
@@ -704,7 +705,7 @@ export class Game {
     if (this.deathCard) return;
     const el = document.createElement('div');
     el.style.cssText =
-      'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;' +
+      'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(255,255,255,.55);pointer-events:auto;opacity:0;transition:opacity .25s;touch-action:none;' +
       'padding:14px 0 calc(env(safe-area-inset-bottom, 0px) + 10px);';
     // 照片贴图布局（mountCardPhoto，与通关卡同构）：wrap=可用区，img 尺寸 JS 精确对齐照片
     // 比例，零 contain 留白；图吃掉 hint/按钮之外的全部空间，按钮天然贴底（2026-11-11 真机）

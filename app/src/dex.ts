@@ -83,7 +83,7 @@ export function hasDexData(): boolean {
   return Object.keys(levels).some((k) => levels[k].deathsByReason !== undefined);
 }
 
-/** 全收集：四类均达阈值 */
+/** 全收集：全部死法类型均达阈值（按 DEX_ENTRIES 全表，新增类型自动纳入） */
 export function dexComplete(totals: Record<string, number>): boolean {
   return DEX_ENTRIES.every((e) => (totals[e.reason] ?? 0) >= DEX_THRESHOLD);
 }
