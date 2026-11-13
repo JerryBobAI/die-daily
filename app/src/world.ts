@@ -42,6 +42,8 @@ export class PlayWorld {
   bike!: BikeRig;
   def: LevelDef;
   grounded = false;
+  /** 同按跳跃边沿状态：上一步是否左右同按（触发起跳后须松开任一键才可再跳） */
+  private bothPrev = false;
   flipTimer = 0;
   /** 落地事件（重落地才记录）：step 后 consumeLanding 消费 */
   private wasGrounded = false;
@@ -443,6 +445,33 @@ export class PlayWorld {
 
   drive(left: boolean, right: boolean) {
     const { chassis, rearWheel, frontWheel, rearJoint, frontJoint } = this.bike;
+    // 同按跳跃（2026-11-13 用户裁决彩蛋）：左右同时按住的瞬间整车 +Δv 起跳——
+    // 水平速度原样保留（速度 0 就是原地跳），空中照旧遵循翻车即死；边沿触发，
+    // 松开任一键才能再跳（落地连按住不连跳）。
+    // 姿态差=手指时序差（同日裁决保持纯物理，不衰减 ω）：both 成立前先按的那只
+    // 手已单独生效几帧——先油门=带前倾 ω、先刹车=带后仰 ω、真同时=纯垂直，
+    // 空中无回正力矩，起跳 ω 原样带到落地（有意识的技巧，不是随机）
+    const both = left && right;
+    if (both && !this.bothPrev && this.grounded) {
+      for (const b of [chassis, rearWheel, frontWheel]) {
+        b.applyLinearImpulse(Vec2(0, C.JUMP_DV * b.getMass()), b.getWorldCenter(), true);
+      }
+    }
+    this.bothPrev = both;
+    // 同按=跳跃姿态：完全旁路油门/刹车电机——起跳步 grounded 仍为 true，起步 boost
+    // 电机反作用扭矩（最高 ~17.6 N·m）会把 chassis 踢得狂转，静止跳当场转体摔死
+    // （2026-11-13 trace 实锤 ang 0→203° 头触地）；俯仰扭矩同按本就抵消，电机置
+    // coast（同松键）后跳起即为纯抛物线，落地松键恢复常规操控
+    if (both) {
+      this.braking = false;
+      rearJoint.setMotorSpeed(0);
+      rearJoint.setMaxMotorTorque(C.COAST_BRAKE_TORQUE);
+      rearJoint.enableMotor(true);
+      frontJoint.setMotorSpeed(0);
+      frontJoint.setMaxMotorTorque(C.COAST_BRAKE_TORQUE);
+      frontJoint.enableMotor(true);
+      return;
+    }
     // 电机只在地面上调：空中切电机（尤其左键倒转）会给车身反向力矩、加剧栽头
     this.braking = false;
     if (this.grounded) {

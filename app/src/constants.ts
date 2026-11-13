@@ -42,6 +42,7 @@ export const LAUNCH_WV_THRESHOLD = 12; // ESTIMATED：弹射衰减区间（wv 0�
 export const BRAKE_ENTER_VX = 0.5; // ESTIMATED：车速高于此视为「前进中」，左键判刹车（旧轮速判定会被伺服锁轮欺骗：锁死后 wv=0 切倒车，刹车只生效 50ms）
 export const COAST_BRAKE_TORQUE = 1.0; // ESTIMATED：松键发动机制动扭矩（替代断电滑行；2.5 时滑行减速 ~2.3 m/s² 太强——L5 坡顶松油滑行坠池、半坡停摆，Drive Mad 式手感=松油几乎不减速）
 export const AIR_LEAN_TORQUE = 24; // ESTIMATED：空中俯仰扭矩 N·m（16→24 用户反馈调姿态吃力）
+export const JUMP_DV = 4.5; // ESTIMATED：同按跳跃 Δv m/s（g=10 下跳高 ~1m；水平速度不动——速度 0 原地跳纯好玩，2026-11-13 用户彩蛋裁决）
 export const GROUND_LEAN_SCALE = 0.18; // ESTIMATED：着地压头（0.25 全油门只抬 2° 太死；0.18 净抬头 ~3.7 → 平衡点 ~76° 戏剧性 wheelie，松油门回落）
 // 骑手质量块：质心抬高（离地 ~0.95m）——急刹 stoppie / 油门 wheelie 的物理前提
 export const RIDER_BLOCK = { HALF_W: 0.3, HALF_H: 0.22, CX: -0.1, CY: 0.36, DENSITY: 5.2 }; // ESTIMATED：~1.37kg，质心高→临界减速度 ~5.9 m/s²，急刹必翘尾
