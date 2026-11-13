@@ -142,6 +142,18 @@ export class Effects {
     this.flips.push({ text: t, t: 0, x: sx, y: sy });
   }
 
+  /** 彩蛋动作文字（HOP!/TUCK!，与 FLIP! 同款视觉与动画） */
+  stuntText(sx: number, sy: number, kind: 'hop' | 'tuck') {
+    const t = new Text({
+      text: kind === 'hop' ? 'HOP!' : 'TUCK!',
+      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 24, fontWeight: '900', fill: 0x111111, letterSpacing: 4 },
+    });
+    t.anchor.set(0.5, 0.5);
+    t.position.set(sx, sy);
+    this.fxLayer.addChild(t);
+    this.flips.push({ text: t, t: 0, x: sx, y: sy });
+  }
+
   vigOn() {
     this.vigTarget = 1;
     this.vigAlpha = 1; // REQUEST：死亡同帧出现 vignette

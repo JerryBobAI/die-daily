@@ -42,6 +42,9 @@ export class PlayWorld {
   bike!: BikeRig;
   def: LevelDef;
   grounded = false;
+  /** 本次尝试是否用过同按跳跃（图鉴彩蛋类型判定：跳跃后摔死分流 STUNT'D / 跳着过旗 HOP FINISH；
+   *  PlayWorld 随 loadLevel 重建，天然按「一次尝试」口径重置） */
+  usedHop = false; // 图鉴彩蛋类型标记：地面双按跳跃或空中双按收紧，任一彩蛋动作用过即置位
   /** 同按跳跃边沿状态：上一步是否左右同按（触发起跳后须松开任一键才可再跳） */
   private bothPrev = false;
   flipTimer = 0;
@@ -78,10 +81,14 @@ export class PlayWorld {
   /** 骑手头持续触地计时（s）：拖行即死，见 updateHeadDrag */
   private headTouchT = 0;
   /** 头拖行死标记：pendingSpike 由 updateHeadDrag 触发时置位，consumeDeath 据此区分死因 */
+  /** 头系死法标记（头拖行/扎头栽地）：pendingSpike 触发时置位，consumeDeath 据此把
+   *  死因判成 head（而非 spike——后者只留给真刺 fixture 接触） */
   private headDragDeath = false;
   private pendingSkid: { x: number; y: number } | null = null;
   private pendingScrape: { x: number; y: number; dir: number } | null = null;
   private pendingFlip: { x: number; y: number; turns: number } | null = null;
+  private pendingStunt: { x: number; y: number; kind: 'hop' | 'tuck' } | null = null;
+  private tuckShown = false; // 收紧浮字每尝试只弹一次（持续按住不重复刷屏）
 
   constructor(def: LevelDef) {
     this.def = def;
@@ -337,6 +344,10 @@ export class PlayWorld {
       if (headOnTop && noseDown && falling && closeGround) {
         const hp = this.bike.chassis.getWorldPoint(Vec2(0.05, 0.62));
         this.pendingSpike = Vec2(hp.x, hp.y);
+        // 扎头死归 head 不归 spike（2026-11-14）：跳转体头朝下栽地是摔死不是扎刺，
+        // 原复用 pendingSpike 又不置头死标记 → 无刺关也会记 SPIKED（L1 真机实锤）；
+        // 且归 head 后 doDeath 的彩蛋分流（usedHop→STUNT'D）自动覆盖扎头特技失败
+        this.headDragDeath = true;
       }
     } else if (pair('wheel', 'hiddenPlat') || pair('chassis', 'hiddenPlat')) {
       // 压过显形：记录接触平台与接触点（draw 按 revealT 画淡出描边，显形窗口以接触点为中心）。
@@ -456,6 +467,9 @@ export class PlayWorld {
       for (const b of [chassis, rearWheel, frontWheel]) {
         b.applyLinearImpulse(Vec2(0, C.JUMP_DV * b.getMass()), b.getWorldCenter(), true);
       }
+      this.usedHop = true; // 图鉴彩蛋类型标记（本次尝试用过跳跃）
+      const p0 = chassis.getWorldCenter();
+      this.pendingStunt = { x: p0.x, y: p0.y + 1.2, kind: 'hop' }; // HOP! 浮字（与 FLIP! 同款即时动作提示）
     }
     this.bothPrev = both;
     // 同按=跳跃姿态：完全旁路油门/刹车电机——起跳步 grounded 仍为 true，起步 boost
@@ -464,6 +478,23 @@ export class PlayWorld {
     // coast（同松键）后跳起即为纯抛物线，落地松键恢复常规操控
     if (both) {
       this.braking = false;
+      // 空中同按=收紧加速旋转（2026-11-13 用户裁决表演层，与地面同按=跳跃语义对称；
+      // 花样滑冰收臂隐喻）：朝 ω 当前方向施加大扭矩——只放大已有旋转不创造旋转
+      // （|ω| 低于门槛无效果，角动量守恒），想快转须先单键起转再同按收紧，两步
+      // 操作=技巧深度；|ω| 达上限停扭防失控，松开任一键单按反向照旧空中刹车控角
+      if (!this.grounded) {
+        // 空中双按=收紧操作本身就是彩蛋动作（单键腾空后收紧同样算，不只跳跃起手）
+        this.usedHop = true;
+        const w = chassis.getAngularVelocity();
+        if (Math.abs(w) > C.AIR_TUCK_MIN_W && Math.abs(w) < C.AIR_TUCK_MAX_W) {
+          chassis.applyTorque(Math.sign(w) * C.AIR_TUCK_TORQUE);
+          if (!this.tuckShown) { // TUCK! 浮字：收紧首次实际生效弹一次
+            this.tuckShown = true;
+            const pc = chassis.getWorldCenter();
+            this.pendingStunt = { x: pc.x, y: pc.y + 1.2, kind: 'tuck' };
+          }
+        }
+      }
       rearJoint.setMotorSpeed(0);
       rearJoint.setMaxMotorTorque(C.COAST_BRAKE_TORQUE);
       rearJoint.enableMotor(true);
@@ -645,6 +676,13 @@ export class PlayWorld {
     const f = this.pendingFlip;
     this.pendingFlip = null;
     return f;
+  }
+
+  /** 彩蛋动作事件（hop=双按跳起 / tuck=空中收紧首次生效） */
+  consumeStunt(): { x: number; y: number; kind: 'hop' | 'tuck' } | null {
+    const s = this.pendingStunt;
+    this.pendingStunt = null;
+    return s;
   }
 
   private wheelTouching(wheel: planck.Body): boolean {

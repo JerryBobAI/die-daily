@@ -106,7 +106,7 @@ const keep = process.argv.includes('--keep');
 const httpd = await serve();
 const port = httpd.address().port;
 const base = `http://127.0.0.1:${port}/index.html`;
-const DEX_KEYS = ['spike', 'head', 'flip', 'fall'];
+const DEX_KEYS = ['spike', 'head', 'flip', 'fall', 'stunt'];
 
 // ---------- 场景 A：真死链路（?level=16 全油门每次死于刺，真 recordDeath） ----------
 await page.goto(`${base}?level=16`);
@@ -257,7 +257,7 @@ await page.evaluate(() => {
     levels: {
       '0': {
         cleared: true, bestDeaths: 2, bestTime: 12.3, zeroDone: false, parDone: false,
-        attempts: 24, deathsByReason: { spike: 6, head: 6, flip: 6, fall: 6 },
+        attempts: 24, deathsByReason: { spike: 6, head: 6, flip: 6, fall: 6, stunt: 6 },
       },
     },
   }));
@@ -269,7 +269,7 @@ await page.evaluate(() => {
     return c.toDataURL('image/jpeg', 0.5);
   };
   const shots = {};
-  for (const k of ['spike', 'head', 'flip', 'fall']) {
+  for (const k of ['spike', 'head', 'flip', 'fall', 'stunt']) {
     shots[k] = Array.from({ length: 6 }, () => ({ img: mk(), speed: 5, level: 1 }));
   }
   localStorage.setItem('diedaily-shots-v1', JSON.stringify(shots));
@@ -280,7 +280,7 @@ const openedB = await openDex();
 ok('B1 构造档→入口出现、浮层打开', openedB === true);
 const dexB = await readDex();
 ok('B2 徽章亮（ALL DEATHS COLLECTED）', dexB.badge === '★ ALL DEATHS COLLECTED ★');
-ok('B3 四卡全解锁、计数×6==localStorage', DEX_KEYS.every((r) => dexB.byReason[r] && dexB.byReason[r].name !== '???' && dexB.byReason[r].num === '×6'));
+ok('B3 五卡全解锁、计数×6==localStorage', DEX_KEYS.every((r) => dexB.byReason[r] && dexB.byReason[r].name !== '???' && dexB.byReason[r].num === '×6'));
 await page.screenshot({ path: '/tmp/dd-dex-B.png' });
 
 // ---------- 场景 C：无数据入口仍可见（2026-11-13 用户裁决常显：空档看不到入口则收集钩子对新玩家失效） ----------

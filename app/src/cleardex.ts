@@ -17,6 +17,8 @@ export interface ClearPose {
   height: number; // 离旗点高度 m（腾空类判定的防误判余量）
   angle: number; // 归一化车身角 deg（[-180,180]，0=水平前进，负=低头）
   speed: number; // 车速 m/s
+  hopped: boolean; // 本次尝试用过同按跳跃（彩蛋历程量，2026-11-14）
+  spinTurns: number; // 本次尝试累计转体整圈数（|planck 累计角|/2π，彩蛋历程量）
 }
 
 export interface ClearType {
@@ -64,6 +66,24 @@ export const CLEAR_TYPES: ClearType[] = [
     sil: '<circle cx="12" cy="18" r="4" fill="#111" stroke="none"/><rect x="10.5" y="6" width="3" height="9" rx="1.5" fill="#111" stroke="none"/><rect x="3" y="2" width="18" height="3" rx="1.5" fill="#111" stroke="none"/>',
     // 车身角超 120°：已越过 flip 判死线（±100°），再撑 1.5s 就是死——「快 OVER 还过了」极端款
     test: (p) => Math.abs(p.angle) > 120,
+  },
+  {
+    // 彩蛋类（2026-11-14 用户裁决）：用过同按跳跃且腾空过旗——跳着撞线
+    key: 'hop',
+    name: 'HOP FINISH',
+    quip: 'WHY RIDE WHEN YOU CAN FLY?',
+    icon: '<path d="M3 17 Q12 3 21 17"/><circle cx="4" cy="19" r="1.6"/><circle cx="20" cy="19" r="1.6"/>',
+    sil: '<path d="M3 17 Q12 3 21 17" fill="none" stroke="#111" stroke-width="4.5"/><circle cx="4" cy="19" r="2.4" fill="#111" stroke="none"/><circle cx="20" cy="19" r="2.4" fill="#111" stroke="none"/>',
+    test: (p) => p.hopped && p.air,
+  },
+  {
+    // 彩蛋类：本次尝试累计转体 ≥1 整圈后还活着过旗——转完一圈照样赢
+    key: 'spin',
+    name: 'FULL SPIN',
+    quip: '360° OF PURE UNNECESSARY STYLE.',
+    icon: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
+    sil: '<path d="M21 12a9 9 0 1 1-2.6-6.4" fill="none" stroke="#111" stroke-width="4.5"/><polygon points="21,2 15,4 19,8" fill="#111" stroke="none"/>',
+    test: (p) => p.spinTurns >= 1,
   },
 ];
 

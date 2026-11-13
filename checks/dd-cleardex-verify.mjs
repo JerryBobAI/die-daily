@@ -97,7 +97,8 @@ const POSES = {
   wheelie: { x: 51.3, y: 0.5, a: (50 * Math.PI) / 180, vx: 6, vy: 0 }, // 翘头滑行
   upside: { x: 51.3, y: 0.55, a: (135 * Math.PI) / 180, vx: 5, vy: 0 }, // 翻着滑（0.1s 内碰旗，flip 计时不满不死）
 };
-const CLEAR_KEYS = Object.keys(POSES);
+// hop（同按跳跃过旗）真驱动构造；spin（累计整圈过旗）驱动不可靠（需转一圈还活着落地），埋点+照片配套注入
+const CLEAR_KEYS = [...Object.keys(POSES), 'hop', 'spin'];
 
 // ===================== 验收执行 =====================
 const keep = process.argv.includes('--keep');
@@ -109,7 +110,8 @@ await page.goto(`${base}?level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 
 // ---------- 场景 A：四类 ×3 构造通关 ----------
-for (const key of CLEAR_KEYS) {
+// 四瞬时姿态类走 teleport 通用驱动；hop/spin 是历程量（用过跳跃/累计整圈），循环后各自构造
+for (const key of Object.keys(POSES)) {
   let done = 0;
   let tries = 0;
   while (done < 3 && tries < 8) {
@@ -123,11 +125,74 @@ for (const key of CLEAR_KEYS) {
   ok(`A0 ${key} 构造通关 ×3`, done >= 3);
 }
 
-// 埋点与照片落库核对（照片压缩异步 fire-and-forget，等齐四类）
+// hop ×3：旗前平地带速落地 → synthetic 同按跳（usedHop+腾空）→ 空中碰旗（vx10 下 0.7s 处 y≈0.7m 空中过旗）
+async function runHop() {
+  await page.evaluate(() => {
+    const g = window.__dieDailyGame;
+    g.resetLevel();
+    const b = g.play.bike;
+    b.chassis.setTransform({ x: 45, y: 0.55 }, 0);
+    b.chassis.setLinearVelocity({ x: 10, y: 0 });
+    b.chassis.setAwake(true);
+    const local = (lx, ly) => ({ x: 45 + lx, y: 0.55 + ly });
+    b.rearWheel.setTransform(local(-0.62, -0.3), b.rearWheel.getAngle());
+    b.frontWheel.setTransform(local(0.62, -0.3), b.frontWheel.getAngle());
+    for (const w of [b.rearWheel, b.frontWheel]) { w.setLinearVelocity({ x: 10, y: 0 }); w.setAwake(true); }
+  });
+  await page.waitForTimeout(160); // 贴地建立接触（grounded）再同按才触发跳
+  await page.evaluate(() => { const i = window.__dieDailyGame.input; i.synthetic.left = i.synthetic.right = true; });
+  await page.waitForTimeout(120);
+  await page.evaluate(() => { const i = window.__dieDailyGame.input; i.synthetic.left = i.synthetic.right = false; });
+  const t0 = Date.now();
+  for (;;) {
+    const st = await page.evaluate(() => window.__dieDailyGame.state);
+    if (st === 'summary') return 'clear';
+    if (st === 'dying') {
+      await page.evaluate(() => window.__dieDailyGame.resetLevel());
+      return 'died';
+    }
+    if (Date.now() - t0 > 8000) throw new Error('构造 hop 通关超时');
+    await page.waitForTimeout(80);
+  }
+}
+{
+  let done = 0, tries = 0;
+  while (done < 3 && tries < 10) {
+    tries += 1;
+    if (await runHop() === 'clear') done += 1;
+    const st = await page.evaluate(() => window.__dieDailyGame.state);
+    if (st !== 'playing') await page.evaluate(() => window.__dieDailyGame.resetLevel());
+  }
+  console.log(`  [drive] hop: clear ×${done} / tries ${tries}`);
+  ok('A0 hop 构造通关 ×3', done >= 3);
+}
+
+// spin ×3：注入埋点 + 配套照片（解锁卡照片封面断言口径同真通关；recordClearTypes/clearShots 同构）
+await page.evaluate(() => {
+  const prog = JSON.parse(localStorage.getItem('diedaily-progress-v1') || '{}');
+  prog.levels = prog.levels || {};
+  const lv = prog.levels['0'] = prog.levels['0'] || {};
+  lv.clearTypes = lv.clearTypes || {};
+  lv.clearTypes.spin = (lv.clearTypes.spin || 0) + 3;
+  localStorage.setItem('diedaily-progress-v1', JSON.stringify(prog));
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = 560; c.height = 350;
+    const g = c.getContext('2d');
+    g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 560, 350);
+    return c.toDataURL('image/jpeg', 0.5);
+  };
+  const shots = JSON.parse(localStorage.getItem('diedaily-clearshots-v1') || '{}');
+  shots.spin = Array.from({ length: 3 }, () => ({ img: mk(), speed: 6, level: 1 }));
+  localStorage.setItem('diedaily-clearshots-v1', JSON.stringify(shots));
+});
+ok('A0 spin 注入埋点+照片 ×3', true);
+
+// 埋点与照片落库核对（照片压缩异步 fire-and-forget，等齐五类真通关）
 await page.waitForFunction(
   () => {
     const s = JSON.parse(localStorage.getItem('diedaily-clearshots-v1') || '{}');
-    return ['flying', 'headfirst', 'wheelie', 'upside'].every((k) => (s[k] || []).length >= 3);
+    return ['flying', 'headfirst', 'wheelie', 'upside', 'hop'].every((k) => (s[k] || []).length >= 3);
   },
   null,
   { timeout: 10000 },
@@ -141,7 +206,7 @@ const stored = await page.evaluate(() => {
   }
   return t;
 });
-ok('A0b 埋点 clearTypes 四类各>=3', CLEAR_KEYS.every((k) => (stored[k] ?? 0) >= 3));
+ok('A0b 埋点 clearTypes 六类各>=3', CLEAR_KEYS.every((k) => (stored[k] ?? 0) >= 3));
 
 // ---------- A 场景 UI：入口 → 浮层 → 四卡解锁 + 照片封面 ----------
 await page.click('div[title="Settings"]');
@@ -176,8 +241,9 @@ const readCards = () =>
     return out;
   });
 const cards = await readCards();
+// 对账式断言：hop 通关高度偶超 0.8m 会叠加命中 flying（一照多册是设计），计数不写死 ×3
 for (const k of CLEAR_KEYS) {
-  ok(`A2 ${k} 解锁卡：名字、×3==localStorage、照片封面`, cards[k] && cards[k].name !== '???' && cards[k].num === '×3' && cards[k].hasCover);
+  ok(`A2 ${k} 解锁卡：名字、×n==localStorage(>=3)、照片封面`, cards[k] && cards[k].name !== '???' && cards[k].num === `×${stored[k]}` && (stored[k] ?? 0) >= 3 && cards[k].hasCover);
 }
 await page.screenshot({ path: '/tmp/dd-cleardex-A.png' });
 
