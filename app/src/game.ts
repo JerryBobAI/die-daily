@@ -108,6 +108,8 @@ export class Game {
   gif = new GifBuffer(); // OVER 瞬间 1-2s GIF：滚动帧缓冲，死亡定格时编码（比录屏轻、传播力强）
   hint: Container | null = null;
   private hintFading = false;
+  private hintMute: Text | null = null; // iOS 静音提示：微弱呼吸动画载体
+  private hintT = 0;
   private acc = 0;
   private started = false;
 
@@ -247,6 +249,28 @@ export class Game {
     sub.anchor.set(0.5, 0);
     sub.y = 38;
     box.addChild(main, sub);
+    // 音频解锁提示（2026-11-13 用户裁决）：浏览器 autoplay 策略下首次交互前无声，
+    // 桌面端尤其容易「以为坏了」——一行讲清；iOS 再补静音拨片行
+    const wake = new Text({
+      text: Game.IS_TOUCH ? 'SOUND ON AFTER FIRST TAP' : 'SOUND ON AFTER FIRST KEY / CLICK',
+      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0x8a6d1f, letterSpacing: 1 },
+    });
+    wake.anchor.set(0.5, 0);
+    wake.y = 60;
+    box.addChild(wake);
+    // iOS 静音拨片提示（2026-11-13 用户裁决从设置面板挪来：面板里没人看得见，开场
+    // 备注一次到位）——iPhone 侧边静音开启时 Web Audio 扬声器无声（录屏音轨不受影响），
+    // 系统层行为无法绕过，只能告诉用户（2026-11-11 真机实锤）
+    if (/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) {
+      const mute = new Text({
+        text: 'NO SOUND? FLIP THE MUTE SWITCH',
+        style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0x8a6d1f, letterSpacing: 1 },
+      });
+      mute.anchor.set(0.5, 0);
+      mute.y = 74;
+      box.addChild(mute);
+      this.hintMute = mute;
+    }
     box.position.set(this.W / 2, this.H * 0.24);
     this.app.stage.addChild(box);
     this.hint = box;
@@ -627,8 +651,9 @@ export class Game {
     });
     const nbtn = Game.mkBtn(Game.ICON_NEXT, 'NEXT LEVEL');
     nbtn.addEventListener('pointerdown', () => this.proceed());
-    btnRow.appendChild(vbtn);
+    // NEXT LEVEL 放左：与死亡卡 RESTART 位置一致（2026-11-13 用户裁决，续关主按钮同侧）
     btnRow.appendChild(nbtn);
+    btnRow.appendChild(vbtn);
     // 提示条与死亡卡同构（2026-11-11 真机反馈：通关卡没说 SPACE 继续，键盘玩家不知道能按键走）
     const hint = document.createElement('div');
     hint.textContent = Game.HINT_CLEAR;
@@ -783,11 +808,19 @@ export class Game {
       this.acc -= C.PHYS_STEP;
     }
     this.applyCamera();
+    // iOS 静音提示微弱呼吸（2026-11-13 用户裁决）：alpha 0.4~1.0、周期约 3.1s——
+    // 0.74~1.0 版实测不可见（11px 暗金小字上 ±13% 起伏肉眼无感），压暗到 0.4 才
+    // 有「呼吸」感但仍克制不闪烁；淡出时与 box.alpha 相乘自然叠加
+    this.hintT += dt;
+    if (this.hintMute) {
+      this.hintMute.alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.hintT * 2.0));
+    }
     if (this.hint && this.hintFading && this.hint.alpha > 0) {
       this.hint.alpha = Math.max(0, this.hint.alpha - dt * 1.4);
       if (this.hint.alpha === 0) {
         this.hint.destroy({ children: true });
         this.hint = null;
+        this.hintMute = null;
       }
     }
     this.scene.drawSeesaws(this.play);

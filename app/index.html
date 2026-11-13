@@ -13,7 +13,7 @@
         height: 100%;
         overflow: hidden;
         background: #ffffff;
-        touch-action: none;
+        overscroll-behavior: none;
         -webkit-user-select: none;
         user-select: none;
       }
@@ -25,6 +25,25 @@
       }
       canvas {
         display: block;
+        /* 游戏驾驶面禁手势滚动/缩放。原 html,body 全局 none 会禁掉设置面板/弹层/
+           图鉴的触摸滚动（手势许可取祖先链交集）——iPhone 实测面板下拉回弹点不到
+           底行，2026-11-13 收缩到 canvas，滚动容器自行声明 touch-action:pan-y */
+        touch-action: none;
+      }
+      /* 矮屏（手机横屏 ~330-390px 高）设置面板改双列：9 行折半 ~190px 高，
+         整面板免滚动全部可点——iOS WebKit 的 fixed 层触摸滚动不可靠（2026-11-13
+         iPhone 实测 pan-y/manipulation 均死、Chrome 正常），免滚比修滚更稳 */
+      @media (max-height: 420px) {
+        .dd-panel {
+          flex-flow: row wrap !important;
+          width: min(412px, calc(100vw - 20px)) !important;
+          min-width: 0 !important;
+          padding: 10px !important;
+          gap: 6px 10px !important;
+        }
+        .dd-panel > div {
+          width: calc(50% - 5px) !important;
+        }
       }
     </style>
   </head>

@@ -124,7 +124,7 @@ function mountGallery(
   const card = document.createElement('div');
   card.style.cssText =
     'background:#fff;border:3px solid #111;border-radius:14px;padding:16px;width:calc(100vw - 48px);' +
-    'max-width:420px;max-height:80vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.3);';
+    'max-width:420px;max-height:80vh;overflow:auto;touch-action:manipulation;box-shadow:0 12px 32px rgba(0,0,0,.3);';
   layer.appendChild(card);
   layer.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -140,7 +140,7 @@ function mountGallery(
   const albumCard = document.createElement('div');
   albumCard.style.cssText =
     'background:#fff;border:3px solid #111;border-radius:14px;padding:16px;width:calc(100vw - 48px);' +
-    'max-width:min(92vw, 680px);max-height:80vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.3);'; // 相册比图鉴(420)大：看照片是主场景（2026-11-13 真机反馈「两个对话框宽度一样很奇怪」）
+    'max-width:min(92vw, 680px);max-height:80vh;overflow:auto;touch-action:manipulation;box-shadow:0 12px 32px rgba(0,0,0,.3);'; // 相册比图鉴(420)大：看照片是主场景（2026-11-13 真机反馈「两个对话框宽度一样很奇怪」）
   albumLayer.appendChild(albumCard);
   albumLayer.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -458,10 +458,11 @@ export function mountSettings(
 
   // 面板
   const panel = document.createElement('div');
+  panel.classList.add('dd-panel'); // 矮屏双列布局的 media hook（index.html @media max-height）
   panel.style.cssText =
     'position:fixed;top:42px;right:10px;z-index:20;background:#fff;border:3px solid #111;border-radius:12px;' +
     'padding:14px;display:none;flex-direction:column;gap:10px;min-width:190px;box-shadow:0 8px 24px rgba(0,0,0,.18);' +
-    'max-height:calc(100vh - 52px);overflow-y:auto;'; // 矮屏（手机横屏）面板超视口会裁掉底部行——限高滚动（top42+底余量10）
+    'max-height:calc(100vh - 52px);overflow-y:auto;touch-action:manipulation;-webkit-overflow-scrolling:touch;'; // 限高滚动兜底；矮屏实际走双列免滚（iOS WebKit 触摸滚动不稳，2026-11-13 真机）
   host.appendChild(panel);
 
   const mkRow = (label: string, key: keyof Prefs) => {
@@ -500,15 +501,8 @@ export function mountSettings(
   mkRow('ENGINE', 'engine');
   mkRow('SFX', 'sfx');
   mkRow('SHAKE', 'shake');
-
-  // iOS 静音拨片提示：iPhone 侧边静音开启时 Web Audio 扬声器无声（录屏音轨不受影响），
-  // 系统层行为代码无法绕过——唯一能做的是告诉用户（2026-11-11 真机实锤）
-  if (/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) {
-    const hint = document.createElement('div');
-    hint.textContent = 'NO SOUND? FLIP THE MUTE SWITCH';
-    hint.style.cssText = `font:700 11px/1.4 ${UI_FONT};color:#8a6d1f;letter-spacing:0.5px;max-width:190px;`;
-    panel.appendChild(hint);
-  }
+  // iOS 静音拨片提示已挪开场引导下方（2026-11-13 用户裁决：面板里没人看得见，
+  // 开场「← BRAKE → GAS」下备注一次到位）——见 game.ts showHint
 
   // 图鉴单入口两 tab（2026-11-13 用户裁决：DEATH/CLEAR 合并——通关惊险类型稀有，
   // 独立入口显隐依赖「命中过」埋点，正常玩法长期隐藏=功能不可见）
@@ -614,7 +608,7 @@ export function mountSettings(
     pop.style.cssText =
       'position:fixed;right:10px;z-index:25;display:none;flex-direction:column;gap:2px;' +
       'background:#fff;border:3px solid #111;border-radius:12px;padding:6px;min-width:210px;' +
-      `max-height:min(${ITEM_H * 10}px, 40vh);overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.18);`;
+      `max-height:min(${ITEM_H * 10}px, 40vh);overflow-y:auto;touch-action:manipulation;box-shadow:0 8px 24px rgba(0,0,0,.18);`;
     pop.addEventListener('pointerdown', (e) => e.stopPropagation()); // 滚动/点空白不外泄成面板收起
 
     const items: HTMLDivElement[] = [];
@@ -758,9 +752,12 @@ export function mountSettings(
         },
       );
     });
-    impBtn.addEventListener('pointerdown', (e) => {
+    impBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); // 防冒泡成面板收起/游戏输入
+    impBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      fileIn.click(); // 手势内触发系统文件选择（transient activation 窗口）
+      // 必须挂在 click：Safari 的 user activation 不认 pointerdown——iOS 实测
+      // pointerdown 里调 input.click() 静默不弹文件选择器（2026-11-13 真机）
+      fileIn.click();
     });
     btns.appendChild(expBtn);
     btns.appendChild(impBtn);
