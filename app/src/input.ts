@@ -39,7 +39,10 @@ export class Input {
     }
   };
 
-  private releaseAll = () => {
+  /** 清全部输入（失焦/切后台/关卡切换调用）——公开：loadLevel 重开局时也清，
+   *  死亡/通关瞬间按住的旧触摸不继承进新一局（两指收紧玩法下高频：左指残留
+   *  =「幽灵刹车」自动倒车，2026-11-13 真机实锤） */
+  releaseAll = () => {
     this.left = false;
     this.right = false;
     this.pointers.clear();

@@ -77,6 +77,7 @@ export class Game {
     head: 'HEAD DRAG',
     flip: 'FLIPPED OUT',
     fall: 'FELL',
+    stunt: "STUNT'D", // 彩蛋跳跃后摔死（doDeath 分流，2026-11-14：图鉴彩蛋类型）
   };
   // feather 风线性 SVG 图标：emoji（⬇）在 iOS 渲染成彩色表情按钮，与黑白 UI 不搭（2026-11-11 真机反馈）
   private static ICON_RESTART =
@@ -304,6 +305,7 @@ export class Game {
 
   loadLevel(i: number) {
     this.levelIndex = i;
+    this.input?.releaseAll(); // 新一局=新操作会话：死亡/通关瞬间按住的旧触摸不继承（幽灵刹车）
     recordAttempt(i, this.manual); // P1-5 埋点：尝试次数（含死亡重开）
     this.gif.stop(); // 帧缓冲随新尝试重置
     this.recorder.stop(); // 上一段（中途重开等）先收尾
@@ -387,6 +389,12 @@ export class Game {
           const sy = this.H / 2 - (flip.y - this.cam.y) * this.ppm;
           this.fx.flipText(sx, sy, flip.turns);
         }
+        const stunt = this.play.consumeStunt(); // 彩蛋动作浮字（HOP!/TUCK!，与 FLIP! 同款）
+        if (stunt) {
+          const sx = this.W / 2 + (stunt.x - this.cam.x) * this.ppm;
+          const sy = this.H / 2 - (stunt.y - this.cam.y) * this.ppm;
+          this.fx.stuntText(sx, sy, stunt.kind);
+        }
         this.play.updateHeadDrag(dt); // 头拖行计时：置 pendingSpike 供 consumeDeath 消费（先于 consumeDeath）
         let death = this.play.consumeDeath();
         if (!death && this.play.updateFlipTimer(dt)) {
@@ -407,6 +415,10 @@ export class Game {
             height: cs.y - LEVELS[this.levelIndex].flag.y,
             angle: (normA * 180) / Math.PI,
             speed: this.clearSpeed,
+            // 彩蛋历程量（2026-11-14）：用过同按跳跃=HOP FINISH 判据；累计转体整圈（planck
+            // getAngle 不 wrap 即本次尝试累计转角，PlayWorld 重建归零）=FULL SPIN 判据
+            hopped: this.play.usedHop,
+            spinTurns: Math.floor(Math.abs(this.play.bike.chassis.getAngle()) / (Math.PI * 2)),
           });
           recordClearTypes(this.levelIndex, this.clearHitTypes, this.manual);
           this.audio.engineOff(); // 通关熄火：引擎常驻链没人推会停在最后音量呜呜不停（2026-11-08 用户反馈）
@@ -467,6 +479,10 @@ export class Game {
   }
 
   private doDeath(d: { reason: string; point: { x: number; y: number } }) {
+    // 彩蛋特技分流（2026-11-14 用户裁决图鉴彩蛋类型）：用过同按跳跃后摔死（flip/head
+    // 姿态型死因）独立成册 STUNT'D——物理死因（spike 扎刺/fall 坠落）不动，刺就是刺；
+    // 没跳过的普通翻车照旧归 flip/head，不偷老玩家已有计数口径
+    if (this.play.usedHop && (d.reason === 'flip' || d.reason === 'head')) d.reason = 'stunt';
     this.deaths += 1;
     recordDeath(this.levelIndex, d.reason, this.manual); // P1-5 埋点：死因分布（退出原因分析）
     // 死亡车速留档（图鉴照片「最酷」封面排序代理，P2-10 照片化）：此刻物理未冻结，读即真实撞击速度

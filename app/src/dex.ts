@@ -1,6 +1,7 @@
 /**
  * 死法图鉴（LEVEL_SPEC P2-10）：纯展示层，数据 = P1-5 各关 deathsByReason 跨关汇总。
- * 单类累计达阈值（首版 5 次）解锁冷幽默注释一条，四类全收集亮徽章——
+ * 单类累计达阈值（首版 5 次）解锁冷幽默注释一条，五类全收集亮徽章（stunt 彩蛋类
+ * 2026-11-14 加入，isComplete 按 DEX_ENTRIES 全表遍历自动含新类）——
  * 挫败感转收集欲：「又死了」与「又解锁一种死法」是同一次操作、情绪反向。
  * 每日关 = 普通关按日期轮换（P2-9 v1），死亡经 doDeath→recordDeath(levelIndex)
  * 同口径计入该 level，无需特殊处理。
@@ -49,6 +50,15 @@ export const DEX_ENTRIES: DexEntry[] = [
     quip: 'GRAVITY 1 — YOU 0. REMATCH TOMORROW.',
     icon: '<path d="M12 3v14"/><polyline points="6 11 12 17 18 11"/><path d="M3 21h18"/>',
     sil: '<path d="M12 22 L4 11 H9.5 V2 H14.5 V11 H20 Z" fill="#111" stroke="none"/>',
+  },
+  {
+    // 彩蛋特技死（2026-11-14 用户裁决）：用过同按跳跃后摔死（flip/head 分流）——
+    // 「主动炫技失败」与「普通翻车」分开收藏，刺/坠落等物理死因不动
+    reason: 'stunt',
+    name: "STUNT'D",
+    quip: 'THE AIRTIME WAS GREAT. EVERYTHING AFTER, LESS SO.',
+    icon: '<path d="M3 18 Q12 4 21 18"/><path d="M12 5l1.4 3.2 3.4.5-2.5 2.4.6 3.4-2.9-1.6-2.9 1.6.6-3.4-2.5-2.4 3.4-.5z"/>',
+    sil: '<path d="M3 18 Q12 4 21 18" fill="none" stroke="#111" stroke-width="4.5"/><polygon points="12,4 13.8,7.8 18,8.3 14.9,11.2 15.8,15.4 12,13.3 8.2,15.4 9.1,11.2 6,8.3 10.2,7.8" fill="#111" stroke="none"/>',
   },
 ];
 
