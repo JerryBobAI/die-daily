@@ -65,6 +65,8 @@ function boot() {
   })();
   game.init(document.body, { debug: readArg('debug') === '1', initialLevel: lvlArg === null && sceneArg === null && shotArg === null ? daily : undefined }).then(() => {
     console.log('[diedaily] ready');
+    // 启动页入口：splash（index.html 内联）监听此事件把进度线换成 TAP TO RIDE
+    window.dispatchEvent(new CustomEvent('diedaily:ready'));
     // 巡检参数：跳关 / 传送 / 定格场景（截图验收用，不影响正常游玩）
     if (lvlArg !== null && !sceneArg) {
       const idx = Math.max(1, Math.min(LEVELS.length, parseInt(lvlArg, 10) || 1)) - 1;
