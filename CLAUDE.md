@@ -12,3 +12,7 @@ dtl stop die-daily        # 停止
 - 双绑定：本机 `http://localhost:8837` 与手机 `http://<当前局域网IP>:8837` 均可访问——**先 curl localhost:8837 确认服务在，再决定要不要起**，探测失败别急着起新的。
 - 改完代码要重新发布时：先 build（产物进 `app/dist`），再 `dtl die-daily` 重启伺服。
 - 测试结束 `dtl stop die-daily` 还原现场，别留孤儿进程。
+
+## UI 细节备忘
+
+- **「NO SOUND? FLIP THE MUTE SWITCH」静音开关提示要有呼吸动画，且非常微弱**（2026-11-13 用户两次强调：首次提出+8 分钟后验收纠正「没看到呼吸动画」=易漏改，实现时确认动画幅度足够小但仍可感知）。
