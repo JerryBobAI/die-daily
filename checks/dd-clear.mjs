@@ -15,7 +15,8 @@ const plan = planIdx > -1 ? process.argv[planIdx + 1] : process.argv.includes('-
 
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal'] });
 const page = await browser.newPage({ viewport: { width: 720, height: 1280 }, deviceScaleFactor: 2 });
-await page.goto(`http://localhost:8765/index.html?level=${level}`);
+const BASE = process.env.DD_BASE_URL || 'http://localhost:8765';
+await page.goto(`${BASE}/index.html?level=${level}`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 
 // 时间轴动作：真开始后按 levelTime 触发（每帧检查）；--auto=策略驱动（地面油门/空中姿态校正）

@@ -106,7 +106,7 @@ const httpd = await serve();
 const port = httpd.address().port;
 const base = `http://127.0.0.1:${port}/index.html`;
 
-await page.goto(`${base}?level=1`);
+await page.goto(`${base}?nosplash=1&level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 
 // ---------- 场景 A：四类 ×3 构造通关 ----------
@@ -274,7 +274,7 @@ ok('A4 关相册回图鉴（图鉴保持打开）', albumClosed);
 
 // ---------- 场景 B：无数据入口仍可见（2026-11-13 用户裁决常显：收集钩子对新玩家生效） ----------
 await page.evaluate(() => localStorage.clear());
-await page.goto(`${base}?level=1`);
+await page.goto(`${base}?nosplash=1&level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 await page.click('div[title="Settings"]');
 await page.waitForFunction(
