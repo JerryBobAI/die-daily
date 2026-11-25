@@ -3,6 +3,10 @@
  * 全部走 Web Audio；unlock() 前一律 no-op（自测模式无交互不报错）。
  * 浏览器自动播放策略：首次按键/点击（Input.onAnyPress）时 unlock。
  */
+// Vite 接管资源：普通 build 产物为 assets/bgm-*.mp3 URL；single build（--mode single）
+// 走 assetsInlineLimit 全量内联成 data URI——fetch 两种形态都能吃，单 HTML 分享版靠这个
+import bgmUrl from './assets/bgm.mp3';
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private ready = false;
@@ -70,7 +74,7 @@ export class GameAudio {
       this.bgmGain = ctx.createGain();
       this.bgmGain.gain.value = 0.16;
       this.bgmGain.connect(this.master);
-      fetch(new URL('audio/bgm.mp3', document.baseURI).href)
+      fetch(bgmUrl)
         .then((r) => r.arrayBuffer())
         .then((buf) => ctx.decodeAudioData(buf))
         .then((decoded) => {

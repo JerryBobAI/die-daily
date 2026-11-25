@@ -9,3 +9,4 @@ app/shots/
 app/exec/
 
 certs/
+dist-single/
