@@ -32,6 +32,7 @@
 ## 3. 流程位置与挂账
 
 - 2026-11-25 已走完:Upload → QA 预览(内部试玩 8.0/5 票)→ Details → 待 Submit
+- **审核时长预期**(官方无 SLA,人工审,社区实测):审核约 1~2 周,含纠错往返整体 2~4 周到上线;2 周无回音可邮件催
 - **Basic Launch 考核**:≥7 天且 ≥500 plays,盯平均游玩时长/转化/留存三项基准
 - **Full Launch 前置**(过审邀请后):接 SDK(v3 桥可直接抄 `pov-ride-world` v611 的 `__CG` 模式)+ Data Module 云存档(progress.ts 4 个 localStorage 调用点包抽象层)+ gameplayStart + SDK muting 补勾 + loadingStart/Stop
 - **itch.io 先行策略**(技能默认顺序):itch 无审核即时上线,`publish-assets/itch/` 已有 630×500 封面;重打 itch zip 先删旧 zip(hash 文件名增量追加会体积翻倍)
