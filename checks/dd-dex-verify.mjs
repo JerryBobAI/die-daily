@@ -1,7 +1,7 @@
 /**
  * P2-10 死法图鉴验收（LEVEL_SPEC P2-10 三条验收 + 全收集徽章）。
  * 自起 dist 静态服务（随机端口），headless Chromium 真输入驱动：
- *   A) 真死链路：?level=16 全油门真死 spike ×5 → 入口出现、spike 卡解锁、
+ *   A) 真死链路：?nosplash=1&level=16 全油门真死 spike ×5 → 入口出现、spike 卡解锁、
  *      其余卡锁定不剧透（??? + 占位注释）、图鉴计数 == localStorage 汇总
  *   B) 全收集徽章：构造档四类各 6 → 徽章亮、四卡全解锁、计数口径再验
  *   C) 无数据隐藏：清档 → 设置面板无 DEATHDEX 行
@@ -108,8 +108,8 @@ const port = httpd.address().port;
 const base = `http://127.0.0.1:${port}/index.html`;
 const DEX_KEYS = ['spike', 'head', 'flip', 'fall', 'stunt'];
 
-// ---------- 场景 A：真死链路（?level=16 全油门每次死于刺，真 recordDeath） ----------
-await page.goto(`${base}?level=16`);
+// ---------- 场景 A：真死链路（?nosplash=1&level=16 全油门每次死于刺，真 recordDeath） ----------
+await page.goto(`${base}?nosplash=1&level=16`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 await page.evaluate(() => {
   const g = window.__dieDailyGame;
@@ -274,7 +274,7 @@ await page.evaluate(() => {
   }
   localStorage.setItem('diedaily-shots-v1', JSON.stringify(shots));
 });
-await page.goto(`${base}?level=1`);
+await page.goto(`${base}?nosplash=1&level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 const openedB = await openDex();
 ok('B1 构造档→入口出现、浮层打开', openedB === true);
@@ -285,7 +285,7 @@ await page.screenshot({ path: '/tmp/dd-dex-B.png' });
 
 // ---------- 场景 C：无数据入口仍可见（2026-11-13 用户裁决常显：空档看不到入口则收集钩子对新玩家失效） ----------
 await page.evaluate(() => localStorage.clear());
-await page.goto(`${base}?level=1`);
+await page.goto(`${base}?nosplash=1&level=1`);
 await page.waitForFunction(() => window.__dieDailyGame && window.__dieDailyGame.play, null, { timeout: 15000 });
 const openedC = await openDex();
 ok('C1 无数据→DEX 入口仍可见可开（常显裁决）', openedC === true);
