@@ -66,7 +66,7 @@ export class Game {
     matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   private static HINT_FULL = Game.IS_TOUCH
     ? 'TAP IMAGE TO SAVE'
-    : 'SPACE/ESC OR RESTART TO RETRY · TAP IMAGE TO SAVE';
+    : 'SPACE/ESC TO RETRY · TAP IMAGE TO SAVE'; // RESTART 字样退役：按钮就在下方，提示不重复按钮信息（2026-11-28）
   private static HINT_CLEAR = Game.IS_TOUCH
     ? 'TAP IMAGE TO SAVE'
     : 'SPACE/ESC TO CONTINUE · TAP IMAGE TO SAVE';
@@ -678,14 +678,14 @@ export class Game {
     // DEATHS/TIME 信息行已删：截图自带顶栏 + 背景画面也有，三处重复（2026-11-11 真机反馈）
     const btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex;gap:12px;';
-    const vbtn = Game.mkBtn(Game.ICON_DOWNLOAD, 'SAVE VIDEO');
+    const vbtn = Game.mkBtn(Game.ICON_DOWNLOAD, 'VIDEO');
     vbtn.addEventListener('pointerdown', () => {
       // 先在手势内敲定落点（授权气泡/选目录），blob 就绪的写入只查权限无需手势；
       // 权限气泡挂着时用户没点允许前不置反馈文案（防止假「✓ SAVED」）
       void prepareArtifactTarget().then(() => {
         const ok = this.recorder.requestSave(artifactName(this.levelIndex + 1, 'CLEAR'));
         Game.setBtnText(vbtn, ok ? '✓ SAVED' : 'NO RECORDING');
-        setTimeout(() => { Game.setBtnText(vbtn, 'SAVE VIDEO'); }, 1100);
+        setTimeout(() => { Game.setBtnText(vbtn, 'VIDEO'); }, 1100);
       });
     });
     const nbtn = Game.mkBtn(Game.ICON_NEXT, 'NEXT LEVEL');
@@ -693,12 +693,19 @@ export class Game {
     // NEXT LEVEL 放左：与死亡卡 RESTART 位置一致（2026-11-13 用户裁决，续关主按钮同侧）
     btnRow.appendChild(nbtn);
     btnRow.appendChild(vbtn);
-    if (matchMedia('(pointer: fine)').matches) {
-      const xbtn = Game.mkBtn(Game.ICON_SHARE_X, 'SHARE X');
+    {
+      // 通关卡三钮一行移动端也放得下（紧凑后 ~250px < 375px 级屏），无需分组换行
+      const mobile = !matchMedia('(pointer: fine)').matches;
+      if (mobile) {
+        btnRow.style.gap = '8px';
+        for (const b of [nbtn, vbtn]) b.style.padding = '10px 10px';
+      }
+      const xbtn = Game.mkBtn(Game.ICON_SHARE_X, 'X');
+      if (mobile) xbtn.style.padding = '10px 10px';
       xbtn.addEventListener('pointerdown', () => {
         this.openShareX('CLEAR');
         Game.setBtnText(xbtn, '✓ OPENED');
-        setTimeout(() => { Game.setBtnText(xbtn, 'SHARE X'); }, 1100);
+        setTimeout(() => { Game.setBtnText(xbtn, 'X'); }, 1100);
       });
       btnRow.appendChild(xbtn);
     }
@@ -756,15 +763,16 @@ export class Game {
     hint.style.cssText =
       "font:700 13px/1 ui-monospace, Menlo, monospace;color:#111;background:rgba(255,255,255,.95);padding:7px 12px;border:2px solid #111;border-radius:8px;letter-spacing:2px;";
     // 死因行退役：死因由 fx.deathStamp 斜盖进照片（2026-11-12 用户裁决）——手机上省一行给嵌图
-    // 按钮行：SAVE VIDEO（整段录屏）+ SAVE GIF（OVER 瞬间动图）；点太快 blob 未就绪走
-    // requestSave 挂 pending 补下载——按钮任何时刻点都有效（2026-11-08「点保存没下载」根因）
+    // 按钮行：VIDEO（整段录屏）+ GIF（OVER 瞬间动图）+ X（分享）；短文案=手机一行四钮（2026-11-28）
+    // 点太快 blob 未就绪走 requestSave 挂 pending 补下载——按钮任何时刻点都有效（2026-11-08「点保存没下载」根因）
+    const desktop = matchMedia('(pointer: fine)').matches;
     const btnRow = document.createElement('div');
-    btnRow.style.cssText = 'display:flex;gap:12px;';
-    const vbtn = Game.mkBtn(Game.ICON_DOWNLOAD, 'SAVE VIDEO');
+    btnRow.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:12px;';
+    const vbtn = Game.mkBtn(Game.ICON_DOWNLOAD, 'VIDEO');
     const flash = (b: HTMLDivElement, text: string) => {
       Game.setBtnText(b, text);
       setTimeout(() => {
-        Game.setBtnText(b, b === gbtn ? 'SAVE GIF' : 'SAVE VIDEO');
+        Game.setBtnText(b, b === gbtn ? 'GIF' : 'VIDEO');
       }, 1100);
     };
     vbtn.addEventListener('pointerdown', () => {
@@ -774,7 +782,7 @@ export class Game {
         flash(vbtn, ok ? '✓ SAVED' : 'NO RECORDING');
       });
     });
-    const gbtn = Game.mkBtn(Game.ICON_DOWNLOAD, 'SAVE GIF');
+    const gbtn = Game.mkBtn(Game.ICON_DOWNLOAD, 'GIF');
     gbtn.addEventListener('pointerdown', () => {
       void prepareArtifactTarget().then(() => {
         const r = this.gif.save(artifactName(this.levelIndex + 1, 'OVER'));
@@ -786,15 +794,21 @@ export class Game {
     const rbtn = Game.mkBtn(Game.ICON_RESTART, 'RESTART');
     rbtn.addEventListener('pointerdown', () => this.resetLevel());
     btnRow.appendChild(rbtn);
+    // 移动端紧凑一档（gap/padding）——短文案下一行四钮 375px 级屏也放得下，无需换行分组
+    if (!desktop) {
+      btnRow.style.gap = '8px';
+      for (const b of [rbtn, vbtn, gbtn]) b.style.padding = '10px 10px';
+    }
     btnRow.appendChild(vbtn);
     btnRow.appendChild(gbtn);
-    // SHARE X 仅桌面（pointer:fine）：移动端按钮行已满 3 个，且系统分享面板才是带 GIF 的最优路径
-    if (matchMedia('(pointer: fine)').matches) {
-      const xbtn = Game.mkBtn(Game.ICON_SHARE_X, 'SHARE X');
+    {
+      const xbtn = Game.mkBtn(Game.ICON_SHARE_X, 'X');
+      if (!desktop) xbtn.style.padding = '10px 10px';
       xbtn.addEventListener('pointerdown', () => {
+        // 移动端 SAVE 通道的 navigator.share 系统面板可带 GIF 直达 X；intent 桌面补位
         this.openShareX('OVER');
         Game.setBtnText(xbtn, '✓ OPENED');
-        setTimeout(() => { Game.setBtnText(xbtn, 'SHARE X'); }, 1100);
+        setTimeout(() => { Game.setBtnText(xbtn, 'X'); }, 1100);
       });
       btnRow.appendChild(xbtn);
     }
