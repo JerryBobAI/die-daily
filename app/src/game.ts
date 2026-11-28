@@ -245,15 +245,22 @@ export class Game {
       style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 26, fontWeight: 'bold', fill: 0x111111, letterSpacing: 3 },
     });
     main.anchor.set(0.5, 0);
+    // JUMP 彩蛋教学独立粗字行：13px 灰副行没人读，同按 ←→ 输入违反直觉（100ms
+    // 同步窗）不教无人发现；字号 18 介于主行/副行之间——够显眼不抢 BRAKE/GAS 的戏
+    const mid = new Text({
+      text: '←→ TOGETHER = JUMP',
+      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 18, fontWeight: 'bold', fill: 0x111111, letterSpacing: 3 },
+    });
+    mid.anchor.set(0.5, 0);
+    mid.y = 42;
     const sub = new Text({
-      text: Game.IS_TOUCH
-        ? 'FLIP = DEATH · TAP RESTART TO RETRY · REACH THE GREEN FLAG'
-        : 'FLIP = DEATH · SPACE TO RETRY · REACH THE GREEN FLAG',
+      // RETRY 段退役：死亡卡 hint 行已教重开，此处重复（2026-11-28）
+      text: 'FLIP = DEATH · REACH THE GREEN FLAG',
       style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, fill: 0x8a8a8a, letterSpacing: 2 },
     });
     sub.anchor.set(0.5, 0);
-    sub.y = 38;
-    box.addChild(main, sub);
+    sub.y = 72;
+    box.addChild(main, mid, sub);
     // 音频解锁提示（2026-11-13 用户裁决）：浏览器 autoplay 策略下首次交互前无声，
     // 桌面端尤其容易「以为坏了」——一行讲清；iOS 再补静音拨片行
     const wake = new Text({
@@ -261,7 +268,7 @@ export class Game {
       style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0x8a6d1f, letterSpacing: 1 },
     });
     wake.anchor.set(0.5, 0);
-    wake.y = 60;
+    wake.y = 94;
     box.addChild(wake);
     // iOS 静音拨片提示（2026-11-13 用户裁决从设置面板挪来：面板里没人看得见，开场
     // 备注一次到位）——iPhone 侧边静音开启时 Web Audio 扬声器无声（录屏音轨不受影响），
@@ -272,7 +279,7 @@ export class Game {
         style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0x8a6d1f, letterSpacing: 1 },
       });
       mute.anchor.set(0.5, 0);
-      mute.y = 74;
+      mute.y = 114;
       box.addChild(mute);
       this.hintMute = mute;
     }
