@@ -86,6 +86,9 @@ export class Game {
     '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/>';
   private static ICON_NEXT =
     '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>';
+  // feather「twitter」线性鸟（与全站 feather 风图标同源）；语义=分享到 X
+  private static ICON_SHARE_X =
+    '<path d="M23 3a10.9 10.9 0 0 1-3.14 1.53 4.48 4.48 0 0 0-7.86 3v1A10.66 10.66 0 0 1 3 4s-4 9 5 13a11.64 11.64 0 0 1-7 2c9 5 20 0 20-11.5a4.5 4.5 0 0 0-.08-.83A7.72 7.72 0 0 0 23 3z"/>';
 
   /** 卡片按钮统一工厂：线性 SVG 图标 + 文本 span（反馈文案只更新 span，不动图标） */
   private static mkBtn(icon: string, label: string): HTMLDivElement {
@@ -107,6 +110,7 @@ export class Game {
   audio = new GameAudio();
   recorder = new Recorder(); // 一段录像=一次尝试：loadLevel 起录，死亡定格/通关结算停（2026-11-08 用户需求）
   gif = new GifBuffer(); // OVER 瞬间 1-2s GIF：滚动帧缓冲，死亡定格时编码（比录屏轻、传播力强）
+  private lastDeathWord = 'WRECKED'; // 最近死因短词（DEATH_COPY 映射后，SHARE X 文案用）
   hint: Container | null = null;
   private hintFading = false;
   private hintMute: Text | null = null; // iOS 静音提示：微弱呼吸动画载体
@@ -485,6 +489,7 @@ export class Game {
     if (this.play.usedHop && (d.reason === 'flip' || d.reason === 'head')) d.reason = 'stunt';
     this.deaths += 1;
     recordDeath(this.levelIndex, d.reason, this.manual); // P1-5 埋点：死因分布（退出原因分析）
+    this.lastDeathWord = Game.DEATH_COPY[d.reason] ?? 'WRECKED'; // SHARE X 文案取映射后的章面词
     // 死亡车速留档（图鉴照片「最酷」封面排序代理，P2-10 照片化）：此刻物理未冻结，读即真实撞击速度
     const v = this.play.snapshot();
     this.deathSpeed = Math.hypot(v.vx, v.vy);
@@ -628,6 +633,23 @@ export class Game {
     if (img.complete) fit();
   }
 
+  /** 桌面 SHARE X：静默带上 OVER/CLEAR GIF 下载 + 打开 X 发布窗。X intent 只能带文字+URL
+   *  （带文件无 Web API），GIF 由玩家拖进发布框；移动端不显示此钮——SAVE 通道的 navigator.share
+   *  系统面板可带 GIF 直达 X，才是移动最优路径（2026-11-28） */
+  private openShareX(kind: 'OVER' | 'CLEAR'): void {
+    const n = this.levelIndex + 1;
+    const ds = `${this.deaths} ${this.deaths === 1 ? 'death' : 'deaths'}`;
+    const text =
+      kind === 'OVER'
+        ? `${this.lastDeathWord} after ${ds} on level ${n} — can you do better? #DieDaily`
+        : this.allClear
+          ? `Cleared all ${LEVELS.length} levels of DieDaily. Can you? #DieDaily`
+          : `Cleared level ${n} with ${ds}. Can you do better? #DieDaily`;
+    const enc = encodeURIComponent;
+    window.open(`https://x.com/intent/tweet?text=${enc(text)}&url=${enc(C.SHARE_URL)}`, '_blank', 'noopener');
+    void prepareArtifactTarget().then(() => this.gif.save(artifactName(n, kind))); // GIF 就绪/编码中则静默补下载，'none' 无感
+  }
+
   /** 通关大图卡（OVER 卡同构）：全屏通关照为主体 + DEATHS/TIME 信息 + SAVE VIDEO / NEXT LEVEL。
    *  与死亡卡分工：这里展示成功瞬间（2026-11-08 用户裁决「截图大小像 OVER、只换信息」） */
   private ensureClearCard() {
@@ -671,6 +693,15 @@ export class Game {
     // NEXT LEVEL 放左：与死亡卡 RESTART 位置一致（2026-11-13 用户裁决，续关主按钮同侧）
     btnRow.appendChild(nbtn);
     btnRow.appendChild(vbtn);
+    if (matchMedia('(pointer: fine)').matches) {
+      const xbtn = Game.mkBtn(Game.ICON_SHARE_X, 'SHARE X');
+      xbtn.addEventListener('pointerdown', () => {
+        this.openShareX('CLEAR');
+        Game.setBtnText(xbtn, '✓ OPENED');
+        setTimeout(() => { Game.setBtnText(xbtn, 'SHARE X'); }, 1100);
+      });
+      btnRow.appendChild(xbtn);
+    }
     // 提示条与死亡卡同构（2026-11-11 真机反馈：通关卡没说 SPACE 继续，键盘玩家不知道能按键走）
     const hint = document.createElement('div');
     hint.textContent = Game.HINT_CLEAR;
@@ -757,6 +788,16 @@ export class Game {
     btnRow.appendChild(rbtn);
     btnRow.appendChild(vbtn);
     btnRow.appendChild(gbtn);
+    // SHARE X 仅桌面（pointer:fine）：移动端按钮行已满 3 个，且系统分享面板才是带 GIF 的最优路径
+    if (matchMedia('(pointer: fine)').matches) {
+      const xbtn = Game.mkBtn(Game.ICON_SHARE_X, 'SHARE X');
+      xbtn.addEventListener('pointerdown', () => {
+        this.openShareX('OVER');
+        Game.setBtnText(xbtn, '✓ OPENED');
+        setTimeout(() => { Game.setBtnText(xbtn, 'SHARE X'); }, 1100);
+      });
+      btnRow.appendChild(xbtn);
+    }
     wrap.appendChild(img);
     el.appendChild(wrap);
     el.appendChild(hint);
