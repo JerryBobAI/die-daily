@@ -125,3 +125,8 @@ export const SHAKE_DEATH = 0.85; // ESTIMATED：死亡瞬间注入 trauma（平�
 export const SHAKE_LAND_MIN = 0.2; // ESTIMATED：重落地 trauma 下限档（触发阈值=落地事件 3.5 m/s）
 export const SHAKE_LAND_MAX = 0.5; // ESTIMATED：重落地 trauma 满档（vy 10 m/s）
 export const SHAKE_LAND_VY_MAX = 10; // ESTIMATED：落地冲击满档速度 m/s（线性映射 MIN→MAX）
+
+// ---- 对外分享 ----
+// DECIDED(2026-11-28)：对外出口一律 CG 游戏页——国内可直连、分享回流喂 Basic Launch 指标；
+// itch 淡出不再打理。桌面卡片 SHARE X 按钮用；移动端走 navigator.share 系统面板不经过此常量。
+export const SHARE_URL = 'https://www.crazygames.com/game/diedaily';
