@@ -2,7 +2,7 @@
 
 死亡写明死因的物理闯关网页小游戏：30 关手工调校，每关三目标，进度本地留存。每一关都短到可以立刻重来，快到可以当天通关。
 
-线上版本：[onemac.fun/die-daily/](https://onemac.fun/die-daily/)
+在线玩：[onemac.fun/game/die-daily/](https://onemac.fun/game/die-daily/) ｜ 档案页：[onemac.fun/works/die-daily/](https://onemac.fun/works/die-daily/)
 
 ## 本地运行
 
