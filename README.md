@@ -4,6 +4,15 @@
 
 在线玩：[onemac.fun/game/die-daily/](https://onemac.fun/game/die-daily/) ｜ 档案页：[onemac.fun/works/die-daily/](https://onemac.fun/works/die-daily/)
 
+![Die Daily 首页，点击摩托车开始骑行](docs/screenshots/home.jpg)
+
+<details>
+<summary>第 21 关，跨过断层后前轮着地</summary>
+
+![第 21 关，跨过断层后前轮着地](docs/screenshots/play.jpg)
+
+</details>
+
 ## 本地运行
 
 构建在 `app/` 子目录（PixiJS v8 + TypeScript）：
